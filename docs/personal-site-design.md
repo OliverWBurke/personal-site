@@ -343,9 +343,9 @@ This can happen alongside steps 1 to 3. Real content is committed only once it i
 
 ## Appendix: starting files
 
-The files that took some working out. They come from a working skeleton with placeholder content: it built and passed every check here, the workflows passed `actionlint`, and both Terraform stacks validated. The Terraform has since changed to share Cooklog's AWS account, and both stacks validate again. **Nothing has been applied to AWS yet**, so the role permissions in particular are untested.
+The files that took some working out. They come from a working skeleton with placeholder content: it built and passed every check here, the workflows passed `actionlint`, and both Terraform stacks validated.
 
-The site, its tests and their config are now in the repo, so they aren't repeated here. `infra/site/rewrite.js` and `infra/site/csp.txt` are there too, because the tests read them. What remains is the infrastructure and the other workflows, which haven't been added yet.
+The site, its tests and their config are now in the repo, so they aren't repeated here. `infra/site/rewrite.js` and `infra/site/csp.txt` are there too, because the tests read them. The infrastructure and workflows are there as well. What remains is the switch to the new site, and Dependabot's config.
 
 The site needs Node 24.16 or later. TypeScript stays on 6.0 until `astro check` and `typescript-eslint` support 7.
 
@@ -401,75 +401,6 @@ moved {
 ```
 
 ### GitHub
-
-`.github/workflows/ci.yml` is now in the repo, with the linting and tests. Two additions wait for `deploy.yml`.
-
-With `deploy.yml`, a `workflow_call:` trigger so a deploy can run these checks first, and a last step in the test job that keeps the build it tested:
-
-```yaml
-- uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-  with:
-    name: dist
-    path: dist
-    retention-days: 7
-```
-
-`.github/workflows/deploy.yml`
-
-```yaml
-name: Deploy
-
-on:
-  push:
-    branches: [main]
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
-# An older build must not overwrite a newer one.
-concurrency:
-  group: deploy
-  cancel-in-progress: false
-
-jobs:
-  checks:
-    uses: ./.github/workflows/ci.yml
-
-  deploy:
-    needs: checks
-    runs-on: ubuntu-latest
-    environment: prod-site
-    permissions:
-      id-token: write
-    env:
-      BUCKET: oliverburke-uk-site
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: dist
-          path: dist
-      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
-        with:
-          role-to-assume: ${{ secrets.DEPLOY_ROLE_ARN }}
-          aws-region: eu-west-2
-          mask-aws-account-id: true
-      # Hashed assets first, so no new page refers to a file that isn't there
-      # yet. Then everything else, revalidated on every request. Old hashed
-      # assets are removed last.
-      - name: Sync to S3
-        working-directory: dist
-        run: |
-          immutable="public, max-age=31536000, immutable"
-          aws s3 sync _astro "s3://$BUCKET/_astro" --cache-control "$immutable"
-          aws s3 sync . "s3://$BUCKET" --delete --exclude "_astro/*" \
-            --cache-control "public, max-age=0, must-revalidate"
-          aws s3 sync _astro "s3://$BUCKET/_astro" --delete --cache-control "$immutable"
-      - name: Invalidate CloudFront
-        run: |
-          aws cloudfront create-invalidation --paths "/*" \
-            --distribution-id "${{ vars.DISTRIBUTION_ID }}"
-```
 
 `.github/dependabot.yml`
 
