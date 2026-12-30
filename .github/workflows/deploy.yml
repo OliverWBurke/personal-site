@@ -1,0 +1,53 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# An older build must not overwrite a newer one.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: prod-site
+    permissions:
+      id-token: write
+    env:
+      BUCKET: oliverburke-uk-site
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.DEPLOY_ROLE_ARN }}
+          aws-region: eu-west-2
+          mask-aws-account-id: true
+      # Hashed assets first, so no new page refers to a file that isn't there
+      # yet. Then everything else, revalidated on every request. Old hashed
+      # assets are removed last.
+      - name: Sync to S3
+        working-directory: dist
+        run: |
+          immutable="public, max-age=31536000, immutable"
+          aws s3 sync _astro "s3://$BUCKET/_astro" --cache-control "$immutable"
+          aws s3 sync . "s3://$BUCKET" --delete --exclude "_astro/*" \
+            --cache-control "public, max-age=0, must-revalidate"
+          aws s3 sync _astro "s3://$BUCKET/_astro" --delete --cache-control "$immutable"
+      - name: Invalidate CloudFront
+        run: |
+          aws cloudfront create-invalidation --paths "/*" \
+            --distribution-id "${{ vars.DISTRIBUTION_ID }}"
