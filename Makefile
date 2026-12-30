@@ -1,4 +1,4 @@
-.PHONY: help dev down logs preview build test check format shell
+.PHONY: help dev down logs preview build lint test check format shell hooks
 
 export UID := $(shell id -u)
 export GID := $(shell id -g)
@@ -17,10 +17,12 @@ help:
 	@echo "  preview  Build the site and serve the result, as it will be when live"
 	@echo ""
 	@echo "  check    Run every check: formatting, types, tests and build"
+	@echo "  lint     Run the linters and check the formatting"
 	@echo "  test     Run the unit and browser tests"
 	@echo "  build    Build the site into dist/"
 	@echo "  format   Fix the formatting"
 	@echo "  shell    Open a shell in the container, for example to add a package"
+	@echo "  hooks    Lint before every commit (needs pre-commit installed)"
 	@echo ""
 
 # Runs only when package-lock.json has changed.
@@ -42,12 +44,15 @@ preview: $(INSTALLED)
 build: $(INSTALLED)
 	$(RUN) npm run build
 
+lint: $(INSTALLED)
+	$(RUN) npm run lint
+
 test: $(INSTALLED)
 	$(RUN) sh -c "npm run test:unit && npm run build"
 	docker compose run --rm browser-tests
 
-check: $(INSTALLED)
-	$(RUN) sh -c "npm run lint && npm run check"
+check: lint
+	$(RUN) npm run check
 	$(MAKE) test
 
 format: $(INSTALLED)
@@ -55,3 +60,6 @@ format: $(INSTALLED)
 
 shell:
 	$(RUN) bash
+
+hooks:
+	pre-commit install

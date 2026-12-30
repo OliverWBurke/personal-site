@@ -223,6 +223,8 @@ The Playwright tests run at desktop and phone sizes. They check that:
 - nothing scrolls sideways on a narrow phone;
 - the CV's print button works, and the CV prints in the light colours without the header and footer.
 
+**Before each commit**, `pre-commit` runs the same linting as CI on anything but prose. `make hooks` turns it on.
+
 New pages are covered automatically, because the list comes from the sitemap. There is no coverage target and no visual regression testing. Run Lighthouse by hand at launch and after a redesign.
 
 ### Workflows
@@ -341,7 +343,7 @@ This can happen alongside steps 1 to 3. Real content is committed only once it i
 
 The files that took some working out. They come from a working skeleton with placeholder content: it built and passed every check here, the workflows passed `actionlint`, and both Terraform stacks validated. The Terraform has since changed to share Cooklog's AWS account, and both stacks validate again. **Nothing has been applied to AWS yet**, so the role permissions in particular are untested.
 
-The site, its tests and their config are now in the repo, so they aren't repeated here. `infra/site/rewrite.js` and `infra/site/csp.txt` are there too, because the tests read them. What remains is the infrastructure and the workflows, which haven't been added yet.
+The site, its tests and their config are now in the repo, so they aren't repeated here. `infra/site/rewrite.js` and `infra/site/csp.txt` are there too, because the tests read them. What remains is the infrastructure and the other workflows, which haven't been added yet.
 
 The site needs Node 24.16 or later. TypeScript stays on 6.0 until `astro check` and `typescript-eslint` support 7.
 
@@ -887,54 +889,35 @@ output "distribution_id" {
 
 ### GitHub
 
-`.github/workflows/ci.yml`
+`.github/workflows/ci.yml` is now in the repo, with the linting and tests. Two additions wait for the code they serve.
+
+With the Terraform, a job to check it:
 
 ```yaml
-name: CI
+terraform:
+  name: Terraform
+  runs-on: ubuntu-latest
+  strategy:
+    matrix:
+      stack: [bootstrap, site]
+  steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+      with:
+        terraform_version: '1.14.9'
+    - run: terraform fmt -check -recursive infra
+    - run: terraform -chdir=infra/${{ matrix.stack }} init -backend=false
+    - run: terraform -chdir=infra/${{ matrix.stack }} validate
+```
 
-on:
-  pull_request:
-  workflow_call: # deploy.yml runs these same checks before it deploys
+With `deploy.yml`, a `workflow_call:` trigger so a deploy can run these checks first, and a last step in the test job that keeps the build it tested:
 
-permissions:
-  contents: read
-
-jobs:
-  site:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run check
-      - run: npm run test:unit
-      - run: npm run build
-      - run: npx playwright install --with-deps --only-shell chromium
-      - run: npm run test:e2e
-      # deploy.yml ships this exact build.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: dist
-          path: dist
-          retention-days: 7
-
-  terraform:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        stack: [bootstrap, site]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-        with:
-          terraform_version: '1.14.9'
-      - run: terraform fmt -check -recursive infra
-      - run: terraform -chdir=infra/${{ matrix.stack }} init -backend=false
-      - run: terraform -chdir=infra/${{ matrix.stack }} validate
+```yaml
+- uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+  with:
+    name: dist
+    path: dist
+    retention-days: 7
 ```
 
 `.github/workflows/deploy.yml`

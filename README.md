@@ -16,6 +16,8 @@ make dev       # http://localhost:4400, updates as you edit. Ctrl+C stops it
 make check     # every check, before a pull request
 ```
 
+CI runs the same checks on every pull request. To lint before each commit too, install [pre-commit](https://pre-commit.com) and run `make hooks` once.
+
 The first run downloads what it needs, so it takes longer. `make` on its own lists the other commands.
 
 ## Editing the content
