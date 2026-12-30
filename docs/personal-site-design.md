@@ -349,84 +349,11 @@ The site needs Node 24.16 or later. TypeScript stays on 6.0 until `astro check` 
 
 ### Terraform
 
-`infra/bootstrap/main.tf` is now in the repo.
+`infra/bootstrap` is now in the repo, with the parts of `infra/site` that move DNS. The certificate and hosting wait for step 3 of the launch plan.
 
-`infra/site/main.tf`
-
-```hcl
-terraform {
-  required_version = ">= 1.14"
-  required_providers {
-    aws = {
-      source  = "hashicorp/aws"
-      version = "~> 6.0"
-    }
-  }
-
-  backend "s3" {
-    bucket       = "oliverburke-uk-tfstate"
-    key          = "site/terraform.tfstate"
-    region       = "eu-west-2"
-    use_lockfile = true
-  }
-}
-
-provider "aws" {
-  region = "eu-west-2"
-
-  default_tags {
-    tags = { Project = "personal-site" }
-  }
-}
-
-# CloudFront only accepts certificates from us-east-1.
-provider "aws" {
-  alias  = "us_east_1"
-  region = "us-east-1"
-
-  default_tags {
-    tags = { Project = "personal-site" }
-  }
-}
-
-locals {
-  domain  = "oliverburke.uk"
-  aliases = [local.domain, "www.${local.domain}"]
-}
-```
-
-`infra/site/dns.tf`
+Add to `infra/site/dns.tf`, and remove its two temporary records:
 
 ```hcl
-# Created in infra/bootstrap.
-data "aws_route53_zone" "main" {
-  name = local.domain
-}
-
-# Records that are nothing to do with this site, copied from GoDaddy.
-locals {
-  existing_records = {
-    # Delegates cooklog.oliverburke.uk to Cooklog's own zone.
-    cooklog = {
-      name = "cooklog", type = "NS", ttl = 3600
-      records = [
-        "ns-0000.awsdns-00.com.", # the four values GoDaddy has today
-      ]
-    }
-    # mx, spf, dkim, dmarc, domain verification, ... from the inventory.
-  }
-}
-
-resource "aws_route53_record" "existing" {
-  for_each = local.existing_records
-
-  zone_id = data.aws_route53_zone.main.zone_id
-  name    = trimprefix("${each.value.name}.${local.domain}", ".")
-  type    = each.value.type
-  ttl     = each.value.ttl
-  records = each.value.records
-}
-
 resource "aws_acm_certificate" "site" {
   provider = aws.us_east_1
 
@@ -626,9 +553,7 @@ output "distribution_id" {
 
 ### GitHub
 
-`.github/workflows/ci.yml` is now in the repo, with the linting and tests. Two additions wait for the code they serve.
-
-With `infra/site`, add `site` to the stacks that the `Terraform` job checks.
+`.github/workflows/ci.yml` is now in the repo, with the linting and tests. Two additions wait for `deploy.yml`.
 
 With `deploy.yml`, a `workflow_call:` trigger so a deploy can run these checks first, and a last step in the test job that keeps the build it tested:
 
@@ -695,67 +620,6 @@ jobs:
         run: |
           aws cloudfront create-invalidation --paths "/*" \
             --distribution-id "${{ vars.DISTRIBUTION_ID }}"
-```
-
-`.github/workflows/infra.yml`
-
-```yaml
-name: Infra
-
-on:
-  pull_request:
-    paths: ['infra/site/**', '.github/workflows/infra.yml']
-  push:
-    branches: [main]
-    paths: ['infra/site/**', '.github/workflows/infra.yml']
-
-permissions:
-  contents: read
-  id-token: write
-
-env:
-  TF_IN_AUTOMATION: 'true'
-
-jobs:
-  plan:
-    # Forks get no OIDC token and Dependabot gets no Actions secrets, so skip both.
-    if: >-
-      github.event_name == 'pull_request' &&
-      github.actor != 'dependabot[bot]' &&
-      github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
-        with:
-          role-to-assume: ${{ secrets.PLAN_ROLE_ARN }}
-          aws-region: eu-west-2
-          mask-aws-account-id: true
-      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-        with:
-          terraform_version: '1.14.9'
-      - run: terraform -chdir=infra/site init
-      - run: terraform -chdir=infra/site plan -lock=false
-
-  apply:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    environment: prod-infra
-    concurrency:
-      group: infra-apply
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
-        with:
-          role-to-assume: ${{ secrets.APPLY_ROLE_ARN }}
-          aws-region: eu-west-2
-          mask-aws-account-id: true
-      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-        with:
-          terraform_version: '1.14.9'
-      - run: terraform -chdir=infra/site init
-      - run: terraform -chdir=infra/site apply -auto-approve
 ```
 
 `.github/dependabot.yml`
