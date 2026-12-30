@@ -81,6 +81,16 @@ test('no page scrolls sideways', async ({ page }) => {
   }
 })
 
+test('every page title starts in the same place', async ({ page }) => {
+  const positions = new Set<string>()
+  for (const path of pages) {
+    await page.goto(path)
+    const box = await page.locator('h1').boundingBox()
+    positions.add(`${box?.x}, ${box?.y}`)
+  }
+  expect([...positions]).toHaveLength(1)
+})
+
 test('the CV button opens the print dialog', async ({ page }) => {
   await page.addInitScript(() => {
     window.print = () => document.body.setAttribute('data-printed', '')

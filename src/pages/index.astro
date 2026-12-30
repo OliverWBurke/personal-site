@@ -20,8 +20,8 @@ const { title, heading, description, intro, career, topics, html } =
     <Image
       src={headshot}
       alt={`Portrait of ${name}`}
-      widths={[280, 560, 840]}
-      sizes="280px"
+      widths={[264, 528, 792]}
+      sizes="264px"
       loading="eager"
       fetchpriority="high"
     />
@@ -56,7 +56,7 @@ const { title, heading, description, intro, career, topics, html } =
     display: flex;
     flex-wrap: wrap;
     gap: 40px 72px;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
   }
 
@@ -64,24 +64,26 @@ const { title, heading, description, intro, career, topics, html } =
     display: flex;
     flex: 999 1 520px;
     flex-direction: column;
-    gap: 28px;
+    gap: 24px;
     min-width: 0;
   }
 
   .hero p {
-    max-width: 760px;
-    font-size: var(--text-intro-size);
-    line-height: 1.3;
-    letter-spacing: -0.015em;
+    max-width: 720px;
+    font-size: var(--text-lead-size);
+    line-height: 1.5;
     text-wrap: pretty;
   }
 
+  /* As tall as the text beside it, between 4:5 and 2:3. Cropped, not squashed. */
   .hero img {
     display: block;
-    flex: 0 1 280px;
+    flex: 0 1 220px;
+    align-self: stretch;
     width: 100%;
     min-width: 0;
     height: auto;
+    max-height: 330px;
     aspect-ratio: 4 / 5;
     object-fit: cover;
   }
