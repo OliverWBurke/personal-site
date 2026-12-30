@@ -24,7 +24,7 @@ The first run downloads what it needs, so it takes longer. `make` on its own lis
 
 All the writing is in `src/content/`, with one file per page. You never need to touch the layout to change the wording.
 
-The text is lorem ipsum for now. Git ignores the `drafts/` folder, so unfinished writing can sit there without being published.
+Git ignores the `drafts/` folder, so unfinished writing can sit there without being published.
 
 - **Sections:** each `##` heading starts a new one.
 - **Dates and employers:** put them in `*italics*` on the lines straight after the heading.

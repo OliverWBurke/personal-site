@@ -220,6 +220,7 @@ The Playwright tests run at desktop and phone sizes. They check that:
 - internal links work;
 - a missing page is a 404;
 - a chosen theme survives a reload;
+- no page has placeholder text;
 - nothing scrolls sideways on a narrow phone;
 - the CV's print button works, and the CV prints in the light colours without the header and footer.
 
@@ -317,7 +318,7 @@ The old site stays up until the last step.
 1. Merge the certificate, bucket and distribution. CI creates them, but the domain still points at the old site.
 2. Set `DISTRIBUTION_ID` as a variable on `prod-site`, from `terraform output distribution_id` in `infra/site`.
 3. Merge `deploy.yml`, which runs the first deploy. Check the site at the distribution's own `cloudfront.net` address.
-4. Once the real content is in, merge the [DNS change](#terraform) that points the domain at the new site.
+4. Merge the real content and the DNS change that points the domain at the new site. The deploy and the DNS change run at the same time, so the domain may show the previous build for a few minutes.
 
 **Done when** these all give the expected answer:
 
@@ -345,60 +346,9 @@ This can happen alongside steps 1 to 3. Real content is committed only once it i
 
 The files that took some working out. They come from a working skeleton with placeholder content: it built and passed every check here, the workflows passed `actionlint`, and both Terraform stacks validated.
 
-The site, its tests and their config are now in the repo, so they aren't repeated here. `infra/site/rewrite.js` and `infra/site/csp.txt` are there too, because the tests read them. The infrastructure and workflows are there as well. What remains is the switch to the new site, and Dependabot's config.
+The site, its tests and their config are now in the repo, so they aren't repeated here. `infra/site/rewrite.js` and `infra/site/csp.txt` are there too, because the tests read them. The infrastructure and workflows are there as well. What remains is Dependabot's config.
 
 The site needs Node 24.16 or later. TypeScript stays on 6.0 until `astro check` and `typescript-eslint` support 7.
-
-### Terraform
-
-Both stacks are now in the repo. Only the switch to the new site is left.
-
-To go live, remove the two temporary records from `infra/site/dns.tf` and add:
-
-```hcl
-resource "aws_route53_record" "site" {
-  for_each = toset(local.aliases)
-
-  zone_id = data.aws_route53_zone.main.zone_id
-  name    = each.value
-  type    = "A"
-
-  alias {
-    name                   = aws_cloudfront_distribution.site.domain_name
-    zone_id                = aws_cloudfront_distribution.site.hosted_zone_id
-    evaluate_target_health = false
-  }
-}
-
-resource "aws_route53_record" "site_ipv6" {
-  for_each = toset(local.aliases)
-
-  zone_id = data.aws_route53_zone.main.zone_id
-  name    = each.value
-  type    = "AAAA"
-
-  alias {
-    name                   = aws_cloudfront_distribution.site.domain_name
-    zone_id                = aws_cloudfront_distribution.site.hosted_zone_id
-    evaluate_target_health = false
-  }
-
-  # www can't have this record until its old CNAME has gone.
-  depends_on = [aws_route53_record.site]
-}
-
-# Turns the two old records into new ones in place, so the domain always has an
-# address. Delete these blocks once applied.
-moved {
-  from = aws_route53_record.existing["old_apex"]
-  to   = aws_route53_record.site["oliverburke.uk"]
-}
-
-moved {
-  from = aws_route53_record.existing["old_www"]
-  to   = aws_route53_record.site["www.oliverburke.uk"]
-}
-```
 
 ### GitHub
 

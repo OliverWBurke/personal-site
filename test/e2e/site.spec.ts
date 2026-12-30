@@ -70,6 +70,14 @@ test('the theme button follows the system setting', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Light theme' })).toBeVisible()
 })
 
+test('no page has placeholder text', async ({ page }) => {
+  for (const path of pages) {
+    await page.goto(path)
+    const html = await page.content()
+    expect(/lorem ipsum|dolor sit amet/i.test(html), path).toBe(false)
+  }
+})
+
 test('no page scrolls sideways', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 })
   for (const path of pages) {
