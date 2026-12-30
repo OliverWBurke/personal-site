@@ -1,0 +1,73 @@
+---
+import { getContact } from '../lib/content'
+import ThemeToggle from './ThemeToggle.astro'
+
+const { name } = await getContact()
+const path = Astro.url.pathname.replace(/\/$/, '') || '/'
+
+const links = [
+  { href: '/', label: 'Home', section: path === '/' },
+  {
+    href: '/career',
+    label: 'Career',
+    section: path.startsWith('/career') || path === '/cv',
+  },
+  { href: '/about', label: 'About', section: path === '/about' },
+]
+---
+
+<header>
+  <a href="/">{name}</a>
+  <nav aria-label="Main">
+    {links.map(({ href, label, section }) => (
+      <a
+        href={href}
+        aria-current={path === href ? 'page' : section ? 'true' : undefined}
+      >
+        {label}
+      </a>
+    ))}
+    <ThemeToggle />
+  </nav>
+</header>
+
+<style>
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 32px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 24px var(--spacing-page-x) 0;
+    font-size: var(--text-small-size);
+    font-weight: var(--font-weight-strong);
+    background: var(--color-band);
+  }
+
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 clamp(16px, 4.5vw, 28px);
+  }
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--color-on-band);
+  }
+
+  a:not(:hover, [aria-current]) {
+    text-decoration: none;
+  }
+
+  [aria-current] {
+    text-decoration-thickness: 3px;
+  }
+
+  @media print {
+    header {
+      display: none;
+    }
+  }
+</style>

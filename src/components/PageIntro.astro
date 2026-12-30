@@ -1,0 +1,63 @@
+---
+interface Props {
+  heading: string
+  intro: string
+  /** A link above the heading, to the page this one belongs to. */
+  parent?: { href: string; label: string }
+}
+
+const { heading, intro, parent } = Astro.props
+---
+
+<div class="intro">
+  {parent && <a href={parent.href}>{parent.label}</a>}
+  <h1>{heading}</h1>
+  <p>
+    {intro}
+    <slot />
+  </p>
+  <slot name="end" />
+</div>
+
+<style>
+  .intro {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    align-items: flex-start;
+  }
+
+  .intro:has(> a) {
+    gap: 20px;
+  }
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: var(--text-small-size);
+    font-weight: var(--font-weight-strong);
+    color: var(--color-band-accent);
+  }
+
+  p {
+    max-width: 720px;
+    font-size: var(--text-lead-size);
+    line-height: 1.5;
+    text-wrap: pretty;
+  }
+
+  @media print {
+    .intro {
+      gap: 0.75rem;
+    }
+
+    p {
+      line-height: 1.35;
+    }
+
+    a {
+      display: none;
+    }
+  }
+</style>

@@ -1,0 +1,87 @@
+/*
+ * Design tokens for oliverburke.uk. Pages use these and never hard-code a value.
+ *
+ * To change the theme colour, change --brand-hue (0 to 360) and, if needed,
+ * --brand-strength. Every green on the site follows, in both themes, and the
+ * lightness steps stay put, so text keeps its contrast.
+ *
+ *   175 green (now)   250 blue   300 purple   20 red   strength 0 = greys
+ */
+:root {
+  color-scheme: light dark;
+
+  /* 1. Brand: the values to change */
+  --brand-hue: 175;
+  --brand-strength: 1;
+  --highlight-hue: 45;
+
+  /* 2. Palette: built from the brand values. Pages don't use these directly. */
+  --palette-50: oklch(
+    0.973 calc(0.006 * var(--brand-strength)) var(--brand-hue)
+  );
+  --palette-100: oklch(
+    0.955 calc(0.012 * var(--brand-strength)) var(--brand-hue)
+  );
+  --palette-200: oklch(
+    0.815 calc(0.024 * var(--brand-strength)) var(--brand-hue)
+  );
+  --palette-300: oklch(
+    0.79 calc(0.03 * var(--brand-strength)) var(--brand-hue)
+  );
+  --palette-600: oklch(
+    0.475 calc(0.036 * var(--brand-strength)) var(--brand-hue)
+  );
+  --palette-700: oklch(
+    0.4 calc(0.038 * var(--brand-strength)) var(--brand-hue)
+  );
+  --palette-900: oklch(
+    0.322 calc(0.048 * var(--brand-strength)) var(--brand-hue)
+  );
+  --palette-950: oklch(
+    0.222 calc(0.028 * var(--brand-strength)) var(--brand-hue)
+  );
+  --palette-highlight: oklch(0.82 0.108 var(--highlight-hue));
+  --palette-highlight-strong: oklch(0.63 0.165 var(--highlight-hue));
+
+  /* 3. Roles: what pages use. Light value, then dark value. */
+  --color-bg: light-dark(var(--palette-50), var(--palette-950));
+  --color-fg: light-dark(var(--palette-900), var(--palette-100));
+  --color-muted: light-dark(var(--palette-600), var(--palette-300));
+  --color-border: light-dark(var(--palette-200), var(--palette-700));
+  --color-focus: light-dark(
+    var(--palette-highlight-strong),
+    var(--palette-highlight)
+  );
+
+  /* The header and footer band is the same in both themes. */
+  --color-band: var(--palette-900);
+  --color-on-band: var(--palette-50);
+  --color-band-accent: var(--palette-highlight);
+
+  /* Type */
+  --font-family-base: 'Schibsted Grotesk', 'Helvetica Neue', sans-serif;
+  --font-weight-regular: 400;
+  --font-weight-strong: 600;
+  --font-weight-heading: 700;
+  --text-heading-1-size: clamp(2.625rem, 6vw, 5rem);
+  --text-heading-2-size: clamp(1.875rem, 3.2vw, 2.625rem);
+  --text-heading-3-size: clamp(1.5625rem, 2.3vw, 1.875rem);
+  --text-heading-4-size: 1.3125rem;
+  --text-intro-size: clamp(1.5rem, 2.8vw, 2.25rem);
+  --text-lead-size: clamp(1.25rem, 1.95vw, 1.5625rem);
+  --text-body-lg-size: 1.375rem;
+  --text-body-size: 1.1875rem;
+  --text-small-size: 1.125rem;
+
+  /* Page spacing */
+  --spacing-page-x: clamp(1.25rem, 5vw, 4.5rem);
+  --spacing-section: clamp(2.75rem, 4.4vw, 3.75rem);
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+}

@@ -1,0 +1,28 @@
+---
+import PageIntro from '../../components/PageIntro.astro'
+import Sections from '../../components/Sections.astro'
+import BaseLayout from '../../layouts/BaseLayout.astro'
+import { getPage } from '../../lib/content'
+
+// Each is a file in src/content/ and a page at /career/<name>.
+export function getStaticPaths() {
+  return ['reward-gateway-edenred', 'predictx'].map((job) => ({
+    params: { job },
+  }))
+}
+
+const career = await getPage('career')
+const { title, heading, description, intro, html } = await getPage(
+  Astro.params.job,
+)
+---
+
+<BaseLayout title={title} description={description}>
+  <PageIntro
+    slot="band"
+    heading={heading ?? title}
+    intro={intro}
+    parent={{ href: '/career', label: career.title }}
+  />
+  <Sections html={html} />
+</BaseLayout>

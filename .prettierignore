@@ -1,0 +1,9 @@
+dist/
+.astro/
+.terraform/
+package-lock.json
+test-results/
+playwright-report/
+# Prose. A formatting slip here should never block a content change.
+docs/
+src/content/

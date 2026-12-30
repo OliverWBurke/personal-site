@@ -28,3 +28,6 @@ playwright-report/
 .idea/
 .vscode/
 .DS_Store
+
+# Unpublished writing. This repo is public, so keep it out until it is ready.
+drafts/

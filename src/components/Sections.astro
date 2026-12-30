@@ -1,0 +1,142 @@
+---
+import { splitSections } from '../lib/sections'
+
+interface Props {
+  /** A page's Markdown body as HTML. Each h2 starts a section. */
+  html: string
+}
+
+const { sections, after } = splitSections(Astro.props.html)
+---
+
+{sections.map(({ id, heading, details, body }, index) => (
+  <section>
+    <div class="title">
+      <h2 id={id} set:html={heading} />
+      {details.length > 0 && (
+        <p>
+          {details.map((line) => (
+            <span set:html={line} />
+          ))}
+        </p>
+      )}
+    </div>
+    <div class="body">
+      <Fragment set:html={body} />
+      {/* Extra content for the last section, such as the contact links. */}
+      {index === sections.length - 1 && <slot />}
+    </div>
+  </section>
+))}
+{after && <Fragment set:html={after} />}
+
+<style>
+  section {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px 64px;
+    padding-top: 28px;
+    border-top: 1px solid var(--color-border);
+  }
+
+  .title {
+    display: flex;
+    flex: 1 1 260px;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  h2 {
+    font-size: var(--text-heading-3-size);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+
+  .title p {
+    font-size: var(--text-small-size);
+    line-height: 1.5;
+    color: var(--color-muted);
+  }
+
+  .title span {
+    display: block;
+  }
+
+  .body {
+    display: flex;
+    flex: 999 1 520px;
+    flex-direction: column;
+    gap: 18px;
+    min-width: 0;
+    max-width: 760px;
+    font-size: var(--text-body-size);
+    line-height: 1.6;
+    text-wrap: pretty;
+  }
+
+  /* The rest styles HTML that came from Markdown, so it can't be scoped. */
+  .body :global(ul) {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 0 0 0 20px;
+    margin: 0;
+    line-height: 1.55;
+  }
+
+  .body :global(li) {
+    padding-left: 4px;
+  }
+
+  .body :global(dl) {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin: 0;
+    line-height: 1.5;
+  }
+
+  .body :global(dl > div) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 32px;
+  }
+
+  .body :global(dt) {
+    flex: 0 0 210px;
+    color: var(--color-muted);
+  }
+
+  .body :global(dd) {
+    flex: 1 1 280px;
+    margin: 0;
+    font-weight: var(--font-weight-strong);
+  }
+
+  @media print {
+    section {
+      display: grid;
+      grid-template-columns: 30% 1fr;
+      gap: 1.5rem;
+      padding-top: 0.6rem;
+      break-inside: avoid;
+    }
+
+    h2 {
+      font-size: 1.4rem;
+      letter-spacing: normal;
+      word-spacing: 0.1em;
+    }
+
+    .body {
+      gap: 0.6rem;
+      max-width: none;
+      line-height: 1.45;
+    }
+
+    .body :global(ul) {
+      gap: 0.3rem;
+      line-height: 1.45;
+    }
+  }
+</style>

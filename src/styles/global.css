@@ -1,0 +1,115 @@
+@font-face {
+  font-family: 'Schibsted Grotesk';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('../assets/fonts/schibsted-grotesk.woff2') format('woff2');
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-family-base);
+  color: var(--color-fg);
+  background: var(--color-bg);
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  font-weight: var(--font-weight-heading);
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: var(--text-heading-1-size);
+  line-height: 1;
+  letter-spacing: -0.035em;
+}
+
+h2 {
+  font-size: var(--text-heading-2-size);
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+}
+
+h3 {
+  font-size: var(--text-heading-4-size);
+  line-height: 1.25;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 5px;
+}
+
+a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+/* A link on a line of its own. src/lib/sections.ts adds the class. */
+.action {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 28px;
+}
+
+.action a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: var(--text-body-size);
+  font-weight: var(--font-weight-strong);
+}
+
+@page {
+  size: A4;
+  margin: 12mm 14mm;
+}
+
+@media print {
+  /* Always light, whatever theme is on screen. Sizes are in rem, so this
+     scales the whole page down for paper. */
+  :root,
+  [data-theme] {
+    font-size: 10.25px;
+    color-scheme: light;
+  }
+
+  body {
+    background: none;
+  }
+
+  /* Tight spacing makes PDF readers, including recruitment software, run words
+     together. Sections.astro does the same for its headings. */
+  h1 {
+    font-size: 3rem;
+    letter-spacing: normal;
+  }
+
+  .action {
+    display: none;
+  }
+}
