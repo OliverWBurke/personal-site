@@ -1,0 +1,13 @@
+---
+import PageIntro from '../../components/PageIntro.astro'
+import Sections from '../../components/Sections.astro'
+import BaseLayout from '../../layouts/BaseLayout.astro'
+import { getPage } from '../../lib/content'
+
+const { title, heading, description, intro, html } = await getPage('career')
+---
+
+<BaseLayout title={title} description={description}>
+  <PageIntro slot="band" heading={heading ?? title} intro={intro} />
+  <Sections html={html} />
+</BaseLayout>

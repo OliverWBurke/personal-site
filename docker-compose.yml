@@ -1,0 +1,27 @@
+# Local development only: the live site is static files and doesn't use Docker.
+# Run these through the Makefile, which sets the variables and installs the
+# npm packages first.
+x-app: &app
+  user: '${UID:-1000}:${GID:-1000}' # so files written here belong to you
+  working_dir: /app
+  volumes: ['.:/app']
+  init: true
+  environment:
+    HOME: /tmp
+    ASTRO_TELEMETRY_DISABLED: '1'
+
+services:
+  site:
+    <<: *app
+    image: node:24-slim
+    command: npm run dev -- --host --port 4400
+    ports: ['127.0.0.1:4400:4400']
+
+  # Has the browsers that the end-to-end tests need. Its version must match
+  # @playwright/test, so the Makefile reads it from package-lock.json.
+  browser-tests:
+    <<: *app
+    image: mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION:-0}-noble
+    command: npm run test:e2e
+    ipc: host
+    profiles: [tests]

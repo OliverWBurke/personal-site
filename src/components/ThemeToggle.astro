@@ -1,0 +1,54 @@
+---
+// public/theme.js does the work. Without JavaScript the button stays hidden.
+// Both labels are in the page and CSS shows the one that applies, so the label
+// is right from the first paint.
+---
+
+<button type="button" data-theme-toggle>
+  <span class="to-dark">Dark theme</span>
+  <span class="to-light">Light theme</span>
+</button>
+
+<style>
+  button {
+    display: none;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 14px;
+    font: inherit;
+    color: var(--color-on-band);
+    cursor: pointer;
+    background: none;
+    border: 1px solid var(--color-on-band);
+    border-radius: 6px;
+  }
+
+  button:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 3px;
+    text-underline-offset: 5px;
+  }
+
+  :global(html.js) button {
+    display: inline-flex;
+  }
+
+  .to-light,
+  :global([data-theme='dark']) .to-dark {
+    display: none;
+  }
+
+  :global([data-theme='dark']) .to-light {
+    display: inline;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :global(html:not([data-theme])) .to-dark {
+      display: none;
+    }
+
+    :global(html:not([data-theme])) .to-light {
+      display: inline;
+    }
+  }
+</style>

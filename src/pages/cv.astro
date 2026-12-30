@@ -1,0 +1,53 @@
+---
+import PageIntro from '../components/PageIntro.astro'
+import Sections from '../components/Sections.astro'
+import BaseLayout from '../layouts/BaseLayout.astro'
+import { getContact, getPage } from '../lib/content'
+
+const { title, heading, description, intro, html } = await getPage('cv')
+const { location, email, linkedin } = await getContact()
+---
+
+<BaseLayout title={title} description={description}>
+  <PageIntro slot="band" heading={heading ?? title} intro={intro}>
+    <br />
+    {location}
+    <br />
+    <a href={`mailto:${email}`}>{email}</a>
+    <br />
+    <a href={linkedin}>{linkedin.replace(/^https:\/\/(www\.)?/, '')}</a>
+    <button slot="end" type="button" data-print>
+      Print or save as PDF
+    </button>
+  </PageIntro>
+  <Sections html={html} />
+</BaseLayout>
+
+<script is:inline src="/print.js"></script>
+
+<style>
+  a:not(:hover) {
+    text-decoration: none;
+  }
+
+  /* Hidden without JavaScript, like the theme button. */
+  button {
+    display: none;
+    min-height: 48px;
+    padding: 0 22px;
+    font: inherit;
+    font-size: var(--text-small-size);
+    font-weight: var(--font-weight-strong);
+    color: var(--color-band);
+    cursor: pointer;
+    background: var(--color-on-band);
+    border: 0;
+    border-radius: 6px;
+  }
+
+  @media screen {
+    :global(html.js) button {
+      display: block;
+    }
+  }
+</style>

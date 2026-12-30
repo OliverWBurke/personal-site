@@ -1,0 +1,116 @@
+---
+import font from '../assets/fonts/schibsted-grotesk.woff2?url'
+import SiteFooter from '../components/SiteFooter.astro'
+import SiteHeader from '../components/SiteHeader.astro'
+import { getContact } from '../lib/content'
+import '../styles/tokens.css'
+import '../styles/global.css'
+
+interface Props {
+  title: string
+  description: string
+  /** Keep the page out of search results, such as the 404 page. */
+  noindex?: boolean
+}
+
+const { title, description, noindex = false } = Astro.props
+const { name } = await getContact()
+const fullTitle = title === name ? name : `${title} | ${name}`
+const canonical = new URL(Astro.url.pathname, Astro.site)
+const socialImage = new URL('/social-image.png', Astro.site)
+---
+
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    {noindex ? (
+      <meta name="robots" content="noindex" />
+    ) : (
+      <link rel="canonical" href={canonical} />
+    )}
+
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    <link rel="preload" href={font} as="font" type="font/woff2" crossorigin />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_GB" />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={socialImage} />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- Blocking on purpose: it applies a stored theme before first paint. -->
+    <script is:inline src="/theme.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">
+      Skip to content
+    </a>
+    <SiteHeader />
+    <main id="main">
+      <div class="band">
+        <slot name="band" />
+      </div>
+      <div class="content">
+        <slot />
+      </div>
+    </main>
+    <SiteFooter />
+  </body>
+</html>
+
+<style>
+  .skip {
+    position: absolute;
+    left: var(--spacing-page-x);
+    z-index: 1;
+    padding: 12px 16px;
+    font-weight: var(--font-weight-strong);
+    color: var(--color-band);
+    background: var(--color-on-band);
+  }
+
+  .skip:not(:focus) {
+    clip-path: inset(50%);
+  }
+
+  /* Continues the header, which has the same background. */
+  .band {
+    padding: clamp(44px, 5.5vw, 80px) var(--spacing-page-x)
+      clamp(48px, 5.5vw, 80px);
+    color: var(--color-on-band);
+    background: var(--color-band);
+  }
+
+  .content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-section);
+    padding: clamp(48px, 5.5vw, 76px) var(--spacing-page-x)
+      clamp(64px, 7vw, 100px);
+  }
+
+  @media print {
+    .skip {
+      display: none;
+    }
+
+    .band,
+    .content {
+      padding: 0;
+      color: var(--color-fg);
+      background: none;
+    }
+
+    .content {
+      gap: 0.75rem;
+      margin-top: 1rem;
+    }
+  }
+</style>

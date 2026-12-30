@@ -1,0 +1,64 @@
+---
+interface Props {
+  dates: string
+  role: string
+  company: string
+  summary: string
+  link: string
+}
+
+const { dates, role, company, summary, link } = Astro.props
+---
+
+<li>
+  <a href={link}>
+    <div class="dates">{dates}</div>
+    <div class="job">
+      <h3>{role}</h3>
+      <div>{company}</div>
+    </div>
+    <div class="summary">{summary}</div>
+  </a>
+</li>
+
+<style>
+  a {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 32px;
+    padding: 22px 0;
+    font-size: var(--text-small-size);
+    line-height: 1.45;
+    text-decoration: none;
+    border-top: 1px solid var(--color-border);
+  }
+
+  a:hover h3 {
+    text-decoration: underline;
+    text-decoration-thickness: 3px;
+    text-underline-offset: 5px;
+  }
+
+  .dates {
+    flex: 0 0 130px;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-muted);
+  }
+
+  .job {
+    display: flex;
+    flex: 1 1 300px;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  h3 {
+    letter-spacing: -0.01em;
+  }
+
+  .summary {
+    flex: 1 1 340px;
+    line-height: 1.5;
+    color: var(--color-muted);
+  }
+</style>

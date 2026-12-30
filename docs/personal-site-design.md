@@ -8,7 +8,7 @@
 
 A personal bio and CV site at `https://oliverburke.uk`. It is a static [Astro](https://astro.build) site, stored in a private S3 bucket and served by CloudFront. Terraform defines the infrastructure, in the AWS account that also runs Cooklog. GitHub Actions checks every pull request, and deploys on merge to `main` without any stored AWS keys. The repo is public.
 
-Most of the design is settled. [Open decisions](#open-decisions) lists what isn't, and [Launch plan](#launch-plan) gives the order of work. The [appendix](#appendix-starting-files) has the key config and code to start from.
+Most of the design is settled. [Open decisions](#open-decisions) lists what isn't, and [Launch plan](#launch-plan) gives the order of work. The [appendix](#appendix-starting-files) has the infrastructure and workflow code to start from.
 
 ## Goals
 
@@ -22,7 +22,7 @@ Most of the design is settled. [Open decisions](#open-decisions) lists what isn'
 - **Forms, sign-in and any backend.** Contact is a link.
 - **Analytics scripts and cookies.** CloudFront's console reports give rough traffic numbers without a script, so there is no consent banner.
 - **A blog or CMS.** Astro's content collections can add a blog later without changing anything else here.
-- **A client-side framework.** The only JavaScript is a small theme script.
+- **A client-side framework.** The only JavaScript is two small scripts, for the theme and the print button.
 
 ## Architecture
 
@@ -55,18 +55,36 @@ Astro in static output mode. Each file in `src/pages` becomes an HTML page at bu
 - **Why not a React app?** A bio and CV have no interactivity to justify one. It would send a JavaScript runtime to show text, and need extra work to be indexed well.
 - **Why not plain HTML files?** Astro adds shared layouts, Markdown pages, scoped CSS, hashed assets and a sitemap for very little configuration.
 
+### Pages
+
+| Address | Page |
+|---|---|
+| `/` | Home: a short introduction, a career summary and areas of work |
+| `/career` | Every employer, with links to more detail |
+| `/career/reward-gateway-edenred` and `/career/predictx` | One job each, in detail |
+| `/about` | Background, ways of working, tools and contact |
+| `/cv` | The CV, with a button to print it or save it as a PDF |
+
+[Decision 0002](decisions/0002-pages-content-and-visual-design.md) explains the pages, how the content is stored and the visual design.
+
 ### Structure
 
 ```text
+Makefile               # every local command: make dev, make check
+docker-compose.yml     # the containers those commands run in
 astro.config.mjs
-public/                # served as-is: theme.js, favicon, social image
+public/                # served as-is: theme.js, print.js, favicon, social image
 src/
-  layouts/             # BaseLayout (head, header, footer), TextLayout (Markdown pages)
-  components/          # page sections, header, footer, theme toggle
-  pages/               # index.astro, cv.md, 404.astro, robots.txt.ts
+  content/             # all the writing: one Markdown file per page, and contact.yaml
+  content.config.ts    # which settings each content file must have
+  assets/              # headshot.jpg, and the font with its licence
+  layouts/             # BaseLayout: head, header, footer
+  components/          # header, footer, theme button, page intro, sections, job row
+  lib/                 # reads the content, and splits a page into sections
+  pages/               # one file per page or page type: layout only, no writing
   styles/              # tokens.css, global.css
 test/
-  unit/                # Vitest: theme script, CloudFront function
+  unit/                # Vitest: theme script, page sections, CloudFront function
   e2e/                 # Playwright: the built site
 infra/
   bootstrap/           # state bucket, DNS zone, GitHub roles, budget. Applied by hand
@@ -74,25 +92,33 @@ infra/
 .github/workflows/     # ci.yml, deploy.yml, infra.yml
 ```
 
-One npm package at the root. There is no need for workspaces or Docker: `npm run dev` is the whole development environment.
+One npm package at the root. There is no need for workspaces.
+
+**Running it locally** takes Docker and `make`. `make dev` serves the site at `http://localhost:4400`, and `make check` runs every check. The containers use the standard Node and Playwright images, so there is no Dockerfile. Docker is only for development: the live site is static files.
 
 ### Content
 
-- Mostly text pages, such as the CV, are Markdown. Pages with more layout are `.astro`.
-- Content lives in the repo and changes through pull requests.
+- Every page's writing is one Markdown file in `src/content/`, with no HTML or styling. The README explains [how to edit it](../README.md#editing-the-content).
+- Each `##` heading starts a section, and the site handles the layout. Settings at the top of the file hold the title, search description and intro.
+- `contact.yaml` holds the contact details, which the footer, About and CV pages share.
+- The build fails if a required setting is missing or misspelt, so a mistake can't be published.
+- Job titles and dates repeat across the Home, Career, job and CV files. Each file stays readable on its own, and they rarely change.
+- Content changes through pull requests, like everything else.
 - The repo and its history are public. Keep a phone number, home address and date of birth out of the CV from the first commit, because deleting them later doesn't remove them from history. Oliver's personal email address is fine to include, both in commits and on the site.
 
 ### Styling
 
-- **Tokens.** `tokens.css` holds every colour, size and space as a CSS custom property. Components use the tokens and never hard-code a value, so a redesign is mostly one file.
+- **Tokens.** `tokens.css` holds every colour, the type sizes and the main page spacing. Every colour is built from a few brand values at the top, so changing `--brand-hue` recolours the whole site in both themes. Stylelint rejects a colour written anywhere else in the CSS. The favicon and social image are the exceptions, because they can't read the tokens.
 - **Scoped CSS.** Each component styles itself in its own `<style>` block. No CSS framework.
 - **Fluid headings.** Large text scales with `clamp()`, so it needs no breakpoints.
-- **Fonts.** Any web fonts are self-hosted `.woff2` files, with their licences beside them. The security policy blocks font services.
+- **Font.** Schibsted Grotesk, self-hosted as one variable `.woff2` file with its licence beside it. The security policy blocks font services.
+- **Headshot.** `src/assets/headshot.jpg` is the only copy, and the build makes the smaller sizes. To change the photo, replace that file with another 4:5 portrait.
+- **Print.** Any page prints in the light colours on A4, without the header and footer. The CV has a button for it, and avoids splitting a job across two sheets.
 
 ### Light and dark themes
 
 - Each colour token has both values, as `light-dark(<light>, <dark>)`. The page follows the visitor's system setting with no JavaScript.
-- A header button switches to the other theme and remembers the choice in `localStorage`.
+- A header button switches to the other theme and remembers the choice in `localStorage`. It names the theme it switches to, and CSS picks the label.
 - `theme.js` loads as a blocking script in `<head>`, so a remembered theme applies before the page is drawn and nothing flashes.
 - Without JavaScript the button is hidden, and the system setting still applies.
 
@@ -183,7 +209,8 @@ Enough to catch what would actually break a small static site.
 |---|---|
 | ESLint and Prettier | Mistakes and inconsistent formatting |
 | `astro check` | Type errors, including missing page titles and descriptions |
-| Vitest | Faults in the theme script and the CloudFront function, the only two pieces of logic |
+| Stylelint | Colours outside `tokens.css` |
+| Vitest | Faults in the theme script, the code that splits pages into sections, and the CloudFront function |
 | Playwright on the built site | See below |
 | `terraform validate` | Broken infrastructure code |
 
@@ -192,7 +219,11 @@ The Playwright tests run at desktop and phone sizes. They check that:
 - every page in the sitemap loads, has one `<h1>`, passes the [axe](https://github.com/dequelabs/axe-core) accessibility checks in both themes, and works under the production security policy;
 - internal links work;
 - a missing page is a 404;
-- a chosen theme survives a reload.
+- a chosen theme survives a reload;
+- nothing scrolls sideways on a narrow phone;
+- the CV's print button works, and the CV prints in the light colours without the header and footer.
+
+**Before each commit**, `pre-commit` runs the same linting as CI on anything but prose. `make hooks` turns it on.
 
 New pages are covered automatically, because the list comes from the sitemap. There is no coverage target and no visual regression testing. Run Lighthouse by hand at launch and after a redesign.
 
@@ -224,7 +255,7 @@ New pages are covered automatically, because the list comes from the sitemap. Th
 ### 1. Admin user, repo and bootstrap
 
 1. Create a `personal-site-admin` IAM user in the existing AWS account, and a local CLI profile with the same name.
-2. Create the public GitHub repo with its protection rules, and add the [starting files](#appendix-starting-files) and a minimal page. Hold back two parts until step 3: `deploy.yml`, which has nowhere to deploy yet, and all of `infra/site` except `main.tf` and the zone lookup and copied records in `dns.tf`. Merging the certificate before DNS moves would leave the apply waiting for a validation that can't happen.
+2. Create the public GitHub repo with its protection rules, and add the site and the [starting files](#appendix-starting-files). Hold back two parts until step 3: `deploy.yml`, which has nowhere to deploy yet, and all of `infra/site` except `main.tf` and the zone lookup and copied records in `dns.tf`. Merging the certificate before DNS moves would leave the apply waiting for a validation that can't happen.
 3. Get the repo's OIDC subject and put it in `infra/bootstrap/terraform.tfvars`, along with `alert_email`:
 
    ```bash
@@ -297,7 +328,7 @@ curl -sI https://www.oliverburke.uk/cv    # 301 to https://oliverburke.uk/cv
 
 ### 4. Design, content and launch
 
-This can happen alongside steps 1 to 3. Hold back `cv.md` and any real content until it is ready to be public, or add a `noindex` placeholder first.
+This can happen alongside steps 1 to 3. Real content is committed only once it is ready to be public.
 
 **Done when** the real content is live, Lighthouse shows no accessibility or SEO failures, and a shared link shows the right preview.
 
@@ -305,10 +336,6 @@ This can happen alongside steps 1 to 3. Hold back `cv.md` and any real content u
 
 | Decision | Suggestion |
 |---|---|
-| Pages | `/` for the bio and `/cv` for the CV |
-| Downloadable CV | A print stylesheet on `/cv`, so the browser can save a clean PDF and there is only one version to maintain |
-| Contact | Links to LinkedIn and GitHub, plus Oliver's personal email address. Including the email is settled, accepting that it will be scraped |
-| Visual design: fonts, palette, social image | Decide before building pages. The appendix uses placeholders |
 | Repo name | Decide first, since the AWS roles depend on it |
 | Licence | MIT for the code, with the written content and images excluded |
 
@@ -316,486 +343,9 @@ This can happen alongside steps 1 to 3. Hold back `cv.md` and any real content u
 
 The files that took some working out. They come from a working skeleton with placeholder content: it built and passed every check here, the workflows passed `actionlint`, and both Terraform stacks validated. The Terraform has since changed to share Cooklog's AWS account, and both stacks validate again. **Nothing has been applied to AWS yet**, so the role permissions in particular are untested.
 
-Left out because they are routine:
+The site, its tests and their config are now in the repo, so they aren't repeated here. `infra/site/rewrite.js` and `infra/site/csp.txt` are there too, because the tests read them. What remains is the infrastructure and the other workflows, which haven't been added yet.
 
-- the pages, header, footer, `TextLayout.astro` and `global.css`;
-- `favicon.svg`, `social-image.png` and the README;
-- `robots.txt.ts`, which prints the sitemap URL from Astro's `site` setting;
-- `tsconfig.json`, which extends `astro/tsconfigs/strict`, and the Prettier config, which needs `prettier-plugin-astro`;
-- `vitest.config.ts`, which must limit Vitest to `test/unit/**/*.test.ts` so it ignores the Playwright tests;
-- `.gitignore`, which must cover `*.tfstate`, `*.tfstate.*`, `*.tfvars` and `.terraform/`. Do commit the `.terraform.lock.hcl` files.
-
-### Install
-
-Needs Node 24.16 or later. TypeScript stays on 6.0 until `astro check` and `typescript-eslint` support 7.
-
-```bash
-npm install astro@^7 @astrojs/sitemap@^3
-npm install -D @astrojs/check typescript@~6.0 @types/node@^24 \
-  eslint @eslint/js eslint-plugin-astro typescript-eslint @typescript-eslint/parser globals \
-  prettier prettier-plugin-astro vitest jsdom @types/jsdom \
-  @playwright/test @axe-core/playwright
-```
-
-### Project config
-
-`package.json`
-
-```json
-{
-  "name": "personal-site",
-  "private": true,
-  "type": "module",
-  "engines": {
-    "node": ">=24.16.0"
-  },
-  "scripts": {
-    "dev": "astro dev",
-    "build": "astro build",
-    "preview": "astro preview",
-    "check": "astro check",
-    "lint": "eslint . && prettier --check .",
-    "format": "prettier --write .",
-    "test:unit": "vitest run",
-    "test:e2e": "playwright test"
-  }
-}
-```
-
-`astro.config.mjs`
-
-```js
-import sitemap from '@astrojs/sitemap'
-import { defineConfig } from 'astro/config'
-
-export default defineConfig({
-  site: 'https://oliverburke.uk',
-  output: 'static',
-  // /cv, not /cv/. Pages still build to cv/index.html, which the CloudFront
-  // Function serves for /cv.
-  trailingSlash: 'never',
-  build: {
-    format: 'directory',
-    // The CSP allows stylesheets from 'self' only, so never inline them.
-    inlineStylesheets: 'never',
-  },
-  // Shiki writes inline style attributes, which the CSP blocks.
-  markdown: { syntaxHighlight: false },
-  integrations: [sitemap()],
-  // Keep every asset a file, so nothing needs data: in the CSP.
-  vite: { build: { assetsInlineLimit: 0 } },
-})
-```
-
-`eslint.config.js`
-
-```js
-import js from '@eslint/js'
-import astro from 'eslint-plugin-astro'
-import { defineConfig } from 'eslint/config'
-import globals from 'globals'
-import tseslint from 'typescript-eslint'
-
-export default defineConfig(
-  { ignores: ['dist', '.astro', '**/.terraform'] },
-  js.configs.recommended,
-  tseslint.configs.recommended,
-  astro.configs.recommended,
-  {
-    // Served as-is to the browser as classic scripts.
-    files: ['public/**/*.js'],
-    languageOptions: { sourceType: 'script', globals: globals.browser },
-  },
-  {
-    // The CloudFront Function. CloudFront calls handler() by name.
-    files: ['infra/site/rewrite.js'],
-    languageOptions: { sourceType: 'script' },
-    rules: { '@typescript-eslint/no-unused-vars': 'off' },
-  },
-)
-```
-
-`playwright.config.ts`
-
-```ts
-import { defineConfig, devices } from '@playwright/test'
-
-// Runs against the built site: `npm run build` first.
-export default defineConfig({
-  testDir: 'test/e2e',
-  forbidOnly: !!process.env.CI,
-  use: { baseURL: 'http://localhost:4321' },
-  projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
-    { name: 'phone', use: { ...devices['Pixel 7'] } },
-  ],
-  webServer: {
-    command: 'npm run preview',
-    url: 'http://localhost:4321',
-    reuseExistingServer: !process.env.CI,
-  },
-})
-```
-
-### Site
-
-`src/layouts/BaseLayout.astro`
-
-```astro
----
-import SiteFooter from '../components/SiteFooter.astro'
-import SiteHeader from '../components/SiteHeader.astro'
-import '../styles/tokens.css'
-import '../styles/global.css'
-
-interface Props {
-  title: string
-  description: string
-  /** Keep the page out of search results, such as the 404 page. */
-  noindex?: boolean
-}
-
-const { title, description, noindex = false } = Astro.props
-const canonical = new URL(Astro.url.pathname, Astro.site)
-const socialImage = new URL('/social-image.png', Astro.site)
----
-
-<!doctype html>
-<html lang="en-GB">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{title}</title>
-    <meta name="description" content={description} />
-    {noindex ? (
-      <meta name="robots" content="noindex" />
-    ) : (
-      <link rel="canonical" href={canonical} />
-    )}
-
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="sitemap" href="/sitemap-index.xml" />
-
-    <meta property="og:type" content="website" />
-    <meta property="og:locale" content="en_GB" />
-    <meta property="og:title" content={title} />
-    <meta property="og:description" content={description} />
-    <meta property="og:url" content={canonical} />
-    <meta property="og:image" content={socialImage} />
-    <meta name="twitter:card" content="summary_large_image" />
-
-    <!-- Blocking on purpose: it applies a stored theme before first paint. -->
-    <script is:inline src="/theme.js"></script>
-  </head>
-  <body>
-    <SiteHeader />
-    <main id="main" class="container">
-      <slot />
-    </main>
-    <SiteFooter />
-  </body>
-</html>
-```
-
-`src/components/ThemeToggle.astro`
-
-```astro
----
-// public/theme.js does the work. Without JavaScript the button stays hidden.
----
-
-<button type="button" data-theme-toggle aria-pressed="false">
-  Dark theme
-</button>
-
-<style>
-  button {
-    display: none;
-    padding: var(--spacing-2) var(--spacing-4);
-    font: inherit;
-    color: var(--color-fg);
-    background: transparent;
-    border: 1px solid var(--color-muted);
-    border-radius: var(--radius-md);
-    cursor: pointer;
-  }
-
-  :global(html.js) button {
-    display: inline-block;
-  }
-</style>
-```
-
-`src/styles/tokens.css`
-
-```css
-/* Design tokens. Components use these and never hard-code a value. */
-:root {
-  /* Follows the system; [data-theme] below overrides it. */
-  color-scheme: light dark;
-
-  /* Placeholder palette: light value, dark value. */
-  --color-bg: light-dark(#ffffff, #16181d);
-  --color-fg: light-dark(#16181d, #f4f5f7);
-  --color-muted: light-dark(#5a606b, #a4abb8);
-  --color-border: light-dark(#dfe2e7, #333842);
-  --color-accent: light-dark(#1f5fbf, #8ab6ff);
-
-  --font-family-base: system-ui, sans-serif;
-  --text-body-size: 1rem;
-  --text-heading-1-size: clamp(2rem, 1.519rem + 1.975vw, 3rem);
-  --text-heading-2-size: 1.5rem;
-
-  --spacing-2: 0.5rem;
-  --spacing-4: 1rem;
-  --spacing-6: 1.5rem;
-  --spacing-12: 3rem;
-
-  --width-page: 60rem;
-  --width-measure: 36rem;
-  --radius-md: 0.5rem;
-}
-
-[data-theme='light'] {
-  color-scheme: light;
-}
-
-[data-theme='dark'] {
-  color-scheme: dark;
-}
-```
-
-`public/theme.js`
-
-```js
-/*
- * The visitor's theme choice. Loaded as a blocking script in <head>, so a
- * stored choice is on <html> before first paint. With no stored choice nothing
- * is set and the page follows the system setting.
- *
- * A click on any <button data-theme-toggle> switches to the opposite of the
- * theme shown and stores it. aria-pressed is "true" while dark is shown.
- */
-;(function () {
-  'use strict'
-
-  var KEY = 'theme'
-  var root = document.documentElement
-  var systemDark = window.matchMedia('(prefers-color-scheme: dark)')
-
-  function readStored() {
-    try {
-      var value = localStorage.getItem(KEY)
-      return value === 'light' || value === 'dark' ? value : null
-    } catch {
-      return null // Storage is blocked.
-    }
-  }
-
-  function shown() {
-    var system = systemDark.matches ? 'dark' : 'light'
-    return root.getAttribute('data-theme') || system
-  }
-
-  function syncToggles() {
-    document.querySelectorAll('[data-theme-toggle]').forEach(function (el) {
-      el.setAttribute('aria-pressed', String(shown() === 'dark'))
-    })
-  }
-
-  var stored = readStored()
-  if (stored) root.setAttribute('data-theme', stored)
-  // Toggles stay hidden until this class is set, so without JavaScript there
-  // is no button that does nothing.
-  root.classList.add('js')
-
-  document.addEventListener('DOMContentLoaded', syncToggles)
-  systemDark.addEventListener('change', syncToggles)
-  document.addEventListener('click', function (event) {
-    if (!event.target.closest('[data-theme-toggle]')) return
-    var next = shown() === 'dark' ? 'light' : 'dark'
-    root.setAttribute('data-theme', next)
-    try {
-      localStorage.setItem(KEY, next)
-    } catch {
-      // Storage is blocked: the choice lasts for this page only.
-    }
-    syncToggles()
-  })
-})()
-```
-
-### Tests
-
-`test/unit/theme.test.ts`
-
-```ts
-import { readFileSync } from 'node:fs'
-import { JSDOM } from 'jsdom'
-import { expect, it } from 'vitest'
-
-const source = readFileSync(
-  new URL('../../public/theme.js', import.meta.url),
-  'utf8',
-)
-
-/** A fresh page that runs theme.js as the site does. */
-function load({ stored = '', systemDark = false, blocked = false } = {}) {
-  const { window: win } = new JSDOM(
-    '<button data-theme-toggle><span>Dark theme</span></button>',
-    { url: 'https://site.test/', runScripts: 'outside-only' },
-  )
-  win.matchMedia = (() => ({
-    matches: systemDark,
-    addEventListener: () => {},
-  })) as unknown as typeof win.matchMedia
-  if (stored) win.localStorage.setItem('theme', stored)
-  if (blocked) {
-    Object.defineProperty(win, 'localStorage', {
-      get() {
-        throw new Error('Blocked')
-      },
-    })
-  }
-  win.eval(source)
-  win.document.dispatchEvent(new win.Event('DOMContentLoaded'))
-  const button = win.document.querySelector('button')!
-  return {
-    theme: () => win.document.documentElement.getAttribute('data-theme'),
-    pressed: () => button.getAttribute('aria-pressed'),
-    stored: () => win.localStorage.getItem('theme'),
-    click: () =>
-      button.firstElementChild!.dispatchEvent(
-        new win.MouseEvent('click', { bubbles: true }),
-      ),
-  }
-}
-
-it('follows the system setting without a stored choice', () => {
-  expect(load().theme()).toBeNull()
-  expect(load({ systemDark: true }).pressed()).toBe('true')
-})
-
-it('applies a stored choice and ignores an invalid one', () => {
-  expect(load({ stored: 'dark' }).theme()).toBe('dark')
-  expect(load({ stored: 'sepia' }).theme()).toBeNull()
-})
-
-it('switches to the opposite theme and stores it', () => {
-  const page = load({ systemDark: true })
-  page.click()
-  expect(page.theme()).toBe('light')
-  expect(page.stored()).toBe('light')
-  expect(page.pressed()).toBe('false')
-})
-
-it('still switches when storage is blocked', () => {
-  const page = load({ blocked: true })
-  page.click()
-  expect(page.theme()).toBe('dark')
-})
-```
-
-`test/unit/rewrite.test.ts`
-
-```ts
-import { readFileSync } from 'node:fs'
-import { expect, it } from 'vitest'
-
-const source = readFileSync(
-  new URL('../../infra/site/rewrite.js', import.meta.url),
-  'utf8',
-)
-const handler = new Function(`${source}; return handler`)()
-
-const run = (uri: string, host = 'oliverburke.uk') =>
-  handler({ request: { uri, headers: { host: { value: host } } } })
-
-it.each([
-  ['/', '/index.html'],
-  ['/cv', '/cv/index.html'],
-  ['/cv/', '/cv/index.html'],
-  ['/theme.js', '/theme.js'],
-  ['/_astro/a.b1c2.css', '/_astro/a.b1c2.css'],
-])('maps %s to %s', (uri, expected) => {
-  expect(run(uri).uri).toBe(expected)
-})
-
-it('redirects www to the apex and keeps the path', () => {
-  const response = run('/cv', 'www.oliverburke.uk')
-  expect(response.statusCode).toBe(301)
-  expect(response.headers.location.value).toBe('https://oliverburke.uk/cv')
-})
-```
-
-`test/e2e/site.spec.ts`
-
-```ts
-import { readFileSync } from 'node:fs'
-import AxeBuilder from '@axe-core/playwright'
-import { expect, test } from '@playwright/test'
-
-// The header production sends. Terraform reads the same file.
-const csp = readFileSync('infra/site/csp.txt', 'utf8').trim()
-
-// Every page in the built sitemap, so a new page is covered automatically.
-const sitemap = readFileSync('dist/sitemap-0.xml', 'utf8')
-const pages = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(
-  ([, url]) => new URL(url).pathname,
-)
-
-for (const path of pages) {
-  for (const colorScheme of ['light', 'dark'] as const) {
-    test(`${path} is accessible and meets the CSP (${colorScheme})`, async ({
-      page,
-    }) => {
-      const errors: string[] = []
-      page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
-      page.on('pageerror', (error) => errors.push(error.message))
-      await page.route('**/*', async (route) => {
-        const response = await route.fetch()
-        const headers = {
-          ...response.headers(),
-          'content-security-policy': csp,
-        }
-        await route.fulfill({ response, headers })
-      })
-
-      await page.emulateMedia({ colorScheme })
-      const response = await page.goto(path)
-
-      expect(response?.status()).toBe(200)
-      await expect(page.locator('h1')).toHaveCount(1)
-      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
-      expect(errors).toEqual([])
-    })
-  }
-
-  test(`${path} has no broken internal links`, async ({ page, request }) => {
-    await page.goto(path)
-    const links = await page
-      .locator('a[href^="/"]')
-      .evaluateAll((all) => all.map((a) => a.getAttribute('href')!))
-    for (const link of new Set(links)) {
-      expect((await request.get(link)).status(), link).toBe(200)
-    }
-  })
-}
-
-test('a missing page is a 404', async ({ page }) => {
-  const response = await page.goto('/missing')
-  expect(response?.status()).toBe(404)
-  await expect(page.locator('h1')).toHaveText('Page not found')
-})
-
-test('a chosen theme survives a reload', async ({ page }) => {
-  await page.emulateMedia({ colorScheme: 'light' })
-  await page.goto('/')
-  await page.getByRole('button', { name: 'Dark theme' }).click()
-  await page.reload()
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-})
-```
+The site needs Node 24.16 or later. TypeScript stays on 6.0 until `astro check` and `typescript-eslint` support 7.
 
 ### Terraform
 
@@ -1337,90 +887,37 @@ output "distribution_id" {
 }
 ```
 
-`infra/site/rewrite.js`
-
-```js
-// CloudFront Function, viewer request. Redirects www to the apex, then maps a
-// page's path to the file Astro built: /cv and /cv/ both to /cv/index.html.
-// A path whose last segment has a dot is a file and passes through.
-function handler(event) {
-  var request = event.request
-  var host = request.headers.host.value
-  var uri = request.uri
-
-  if (host.startsWith('www.')) {
-    return {
-      statusCode: 301,
-      statusDescription: 'Moved Permanently',
-      headers: { location: { value: 'https://' + host.slice(4) + uri } },
-    }
-  }
-
-  if (uri.endsWith('/')) {
-    request.uri = uri + 'index.html'
-  } else if (!uri.split('/').pop().includes('.')) {
-    request.uri = uri + '/index.html'
-  }
-  return request
-}
-```
-
-`infra/site/csp.txt`
-
-```text
-default-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'
-```
-
 ### GitHub
 
-`.github/workflows/ci.yml`
+`.github/workflows/ci.yml` is now in the repo, with the linting and tests. Two additions wait for the code they serve.
+
+With the Terraform, a job to check it:
 
 ```yaml
-name: CI
+terraform:
+  name: Terraform
+  runs-on: ubuntu-latest
+  strategy:
+    matrix:
+      stack: [bootstrap, site]
+  steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+      with:
+        terraform_version: '1.14.9'
+    - run: terraform fmt -check -recursive infra
+    - run: terraform -chdir=infra/${{ matrix.stack }} init -backend=false
+    - run: terraform -chdir=infra/${{ matrix.stack }} validate
+```
 
-on:
-  pull_request:
-  workflow_call: # deploy.yml runs these same checks before it deploys
+With `deploy.yml`, a `workflow_call:` trigger so a deploy can run these checks first, and a last step in the test job that keeps the build it tested:
 
-permissions:
-  contents: read
-
-jobs:
-  site:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run check
-      - run: npm run test:unit
-      - run: npm run build
-      - run: npx playwright install --with-deps --only-shell chromium
-      - run: npm run test:e2e
-      # deploy.yml ships this exact build.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: dist
-          path: dist
-          retention-days: 7
-
-  terraform:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        stack: [bootstrap, site]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-        with:
-          terraform_version: '1.14.9'
-      - run: terraform fmt -check -recursive infra
-      - run: terraform -chdir=infra/${{ matrix.stack }} init -backend=false
-      - run: terraform -chdir=infra/${{ matrix.stack }} validate
+```yaml
+- uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+  with:
+    name: dist
+    path: dist
+    retention-days: 7
 ```
 
 `.github/workflows/deploy.yml`

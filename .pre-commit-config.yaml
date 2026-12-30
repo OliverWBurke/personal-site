@@ -1,0 +1,12 @@
+# Installed by `make hooks`. CI runs the same linting on every pull request.
+repos:
+  - repo: local
+    hooks:
+      - id: lint
+        name: lint (make format fixes most problems)
+        entry: make lint
+        language: system
+        # Prettier skips the prose in docs/ and src/content/, so this does too.
+        files: \.(astro|css|[cm]?[jt]s|json|ya?ml|md)$
+        exclude: ^(docs|src/content)/
+        pass_filenames: false

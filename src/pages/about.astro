@@ -1,0 +1,19 @@
+---
+import PageIntro from '../components/PageIntro.astro'
+import Sections from '../components/Sections.astro'
+import BaseLayout from '../layouts/BaseLayout.astro'
+import { getContact, getPage } from '../lib/content'
+
+const { title, heading, description, intro, html } = await getPage('about')
+const { email, linkedin } = await getContact()
+---
+
+<BaseLayout title={title} description={description}>
+  <PageIntro slot="band" heading={heading ?? title} intro={intro} />
+  <Sections html={html}>
+    <p class="action">
+      <a href={`mailto:${email}`}>Email</a>
+      <a href={linkedin}>LinkedIn</a>
+    </p>
+  </Sections>
+</BaseLayout>
