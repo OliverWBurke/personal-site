@@ -1,73 +1,75 @@
 /*
  * Design tokens for oliverburke.uk. Pages use these and never hard-code a value.
  *
- * To change the theme colour, change --brand-hue (0 to 360) and, if needed,
- * --brand-strength. Every green on the site follows, in both themes, and the
- * lightness steps stay put, so text keeps its contrast.
+ * To change the theme colour, change --brand-hue and --highlight-hue (0 to 360)
+ * and, if needed, --brand-strength. Every green on the site follows, in both
+ * themes, and the lightness steps stay put, so text keeps its contrast.
  *
- *   175 green (now)   250 blue   300 purple   20 red   strength 0 = greys
+ *   158 green (now)   250 blue   300 purple   20 red   strength 0 = greys
  */
 :root {
   color-scheme: light dark;
 
   /* 1. Brand: the values to change */
-  --brand-hue: 175;
+  --brand-hue: 158;
   --brand-strength: 1;
-  --highlight-hue: 45;
+  --highlight-hue: 145;
 
   /* 2. Palette: built from the brand values. Pages don't use these directly. */
+  --palette-white: oklch(1 0 0);
   --palette-50: oklch(
-    0.973 calc(0.006 * var(--brand-strength)) var(--brand-hue)
+    0.985 calc(0.005 * var(--brand-strength)) var(--brand-hue)
   );
   --palette-100: oklch(
-    0.955 calc(0.012 * var(--brand-strength)) var(--brand-hue)
+    0.95 calc(0.01 * var(--brand-strength)) var(--brand-hue)
   );
   --palette-200: oklch(
-    0.815 calc(0.024 * var(--brand-strength)) var(--brand-hue)
+    0.86 calc(0.015 * var(--brand-strength)) var(--brand-hue)
   );
   --palette-300: oklch(
-    0.79 calc(0.03 * var(--brand-strength)) var(--brand-hue)
+    0.77 calc(0.02 * var(--brand-strength)) var(--brand-hue)
   );
   --palette-600: oklch(
-    0.475 calc(0.036 * var(--brand-strength)) var(--brand-hue)
+    0.47 calc(0.025 * var(--brand-strength)) var(--brand-hue)
   );
   --palette-700: oklch(
-    0.4 calc(0.038 * var(--brand-strength)) var(--brand-hue)
+    0.36 calc(0.025 * var(--brand-strength)) var(--brand-hue)
+  );
+  --palette-brand: oklch(
+    0.36 calc(0.085 * var(--brand-strength)) var(--brand-hue)
   );
   --palette-900: oklch(
-    0.322 calc(0.048 * var(--brand-strength)) var(--brand-hue)
+    0.24 calc(0.03 * var(--brand-strength)) var(--brand-hue)
   );
   --palette-950: oklch(
-    0.222 calc(0.028 * var(--brand-strength)) var(--brand-hue)
+    0.185 calc(0.018 * var(--brand-strength)) var(--brand-hue)
   );
-  --palette-highlight: oklch(0.82 0.108 var(--highlight-hue));
-  --palette-highlight-strong: oklch(0.63 0.165 var(--highlight-hue));
+  --palette-highlight: oklch(
+    0.88 calc(0.11 * var(--brand-strength)) var(--highlight-hue)
+  );
 
   /* 3. Roles: what pages use. Light value, then dark value. */
-  --color-bg: light-dark(var(--palette-50), var(--palette-950));
+  --color-bg: light-dark(var(--palette-white), var(--palette-950));
   --color-fg: light-dark(var(--palette-900), var(--palette-100));
   --color-muted: light-dark(var(--palette-600), var(--palette-300));
   --color-border: light-dark(var(--palette-200), var(--palette-700));
-  --color-focus: light-dark(
-    var(--palette-highlight-strong),
-    var(--palette-highlight)
-  );
+  --color-focus: light-dark(var(--palette-brand), var(--palette-highlight));
 
-  /* The header and footer band is the same in both themes. */
-  --color-band: var(--palette-900);
+  /* The header and footer band is the same in both themes. Focus outlines on
+     it use --color-band-accent, because --color-focus would not show there. */
+  --color-band: var(--palette-brand);
   --color-on-band: var(--palette-50);
   --color-band-accent: var(--palette-highlight);
 
   /* Type */
-  --font-family-base: 'Schibsted Grotesk', 'Helvetica Neue', sans-serif;
+  --font-family-base: 'Jost', 'Century Gothic', sans-serif;
   --font-weight-regular: 400;
   --font-weight-strong: 600;
-  --font-weight-heading: 700;
+  --font-weight-heading: 600;
   --text-heading-1-size: clamp(2.625rem, 6vw, 5rem);
   --text-heading-2-size: clamp(1.875rem, 3.2vw, 2.625rem);
   --text-heading-3-size: clamp(1.5625rem, 2.3vw, 1.875rem);
   --text-heading-4-size: 1.3125rem;
-  --text-intro-size: clamp(1.5rem, 2.8vw, 2.25rem);
   --text-lead-size: clamp(1.25rem, 1.95vw, 1.5625rem);
   --text-body-lg-size: 1.375rem;
   --text-body-size: 1.1875rem;

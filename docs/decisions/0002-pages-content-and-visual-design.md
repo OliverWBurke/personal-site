@@ -13,7 +13,7 @@ The [design document](../personal-site-design.md) left the pages, the downloadab
 - **Content:** one Markdown file per page in `src/content/`, separate from the layout.
 - **CV download:** a print stylesheet on `/cv`, so there is only one version to maintain.
 - **Contact:** links to email, LinkedIn and GitHub in the footer.
-- **Look:** Schibsted Grotesk, and a green palette built from a few brand values, in light and dark.
+- **Look:** Jost, and a green palette built from a few brand values, in light and dark.
 
 ## Alternatives
 

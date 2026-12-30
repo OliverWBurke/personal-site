@@ -108,10 +108,10 @@ One npm package at the root. There is no need for workspaces.
 
 ### Styling
 
-- **Tokens.** `tokens.css` holds every colour, the type sizes and the main page spacing. Every colour is built from a few brand values at the top, so changing `--brand-hue` recolours the whole site in both themes. Stylelint rejects a colour written anywhere else in the CSS. The favicon and social image are the exceptions, because they can't read the tokens.
+- **Tokens.** `tokens.css` holds every colour, the type sizes and the main page spacing. Every colour except white is built from a few brand values at the top, so changing `--brand-hue` and `--highlight-hue` recolours the whole site in both themes. Stylelint rejects a colour written anywhere else in the CSS. The favicon and social image are the exceptions, because they can't read the tokens.
 - **Scoped CSS.** Each component styles itself in its own `<style>` block. No CSS framework.
 - **Fluid headings.** Large text scales with `clamp()`, so it needs no breakpoints.
-- **Font.** Schibsted Grotesk, self-hosted as one variable `.woff2` file with its licence beside it. The security policy blocks font services.
+- **Font.** Jost, self-hosted as one variable `.woff2` file with its licence beside it. The security policy blocks font services.
 - **Headshot.** `src/assets/headshot.jpg` is the only copy, and the build makes the smaller sizes. To change the photo, replace that file with another 4:5 portrait.
 - **Print.** Any page prints in the light colours on A4, without the header and footer. The CV has a button for it, and avoids splitting a job across two sheets.
 

@@ -1,9 +1,9 @@
 @font-face {
-  font-family: 'Schibsted Grotesk';
+  font-family: 'Jost';
   font-style: normal;
-  font-weight: 400 900;
+  font-weight: 400 600;
   font-display: swap;
-  src: url('../assets/fonts/schibsted-grotesk.woff2') format('woff2');
+  src: url('../assets/fonts/jost.woff2') format('woff2');
 }
 
 *,
@@ -40,13 +40,13 @@ h3 {
 h1 {
   font-size: var(--text-heading-1-size);
   line-height: 1;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.02em;
 }
 
 h2 {
   font-size: var(--text-heading-2-size);
   line-height: 1.1;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.015em;
 }
 
 h3 {
@@ -67,6 +67,14 @@ a:hover {
 :focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 3px;
+}
+
+/* The green band needs a lighter outline. */
+.skip:focus-visible,
+.band :focus-visible,
+header :focus-visible,
+footer :focus-visible {
+  outline-color: var(--color-band-accent);
 }
 
 /* A link on a line of its own. src/lib/sections.ts adds the class. */
