@@ -6,7 +6,7 @@
 
 ## Summary
 
-A personal bio and CV site at `https://oliverburke.uk`. It is a static [Astro](https://astro.build) site, stored in a private S3 bucket and served by CloudFront. Terraform defines the infrastructure, in an AWS account used only for this site. GitHub Actions checks every pull request, and deploys on merge to `main` without any stored AWS keys. The repo is public.
+A personal bio and CV site at `https://oliverburke.uk`. It is a static [Astro](https://astro.build) site, stored in a private S3 bucket and served by CloudFront. Terraform defines the infrastructure, in the AWS account that also runs Cooklog. GitHub Actions checks every pull request, and deploys on merge to `main` without any stored AWS keys. The repo is public.
 
 Most of the design is settled. [Open decisions](#open-decisions) lists what isn't, and [Launch plan](#launch-plan) gives the order of work. The [appendix](#appendix-starting-files) has the key config and code to start from.
 
@@ -15,7 +15,7 @@ Most of the design is settled. [Open decisions](#open-decisions) lists what isn'
 - Plain HTML that loads fast, is easy to find and is accessible.
 - A content change is a pull request, and merging it publishes it.
 - Very low cost and almost no upkeep: no servers and no database.
-- Everything except the one-time account setup is in code.
+- Everything except the one-time admin user setup is in code.
 
 ## What it leaves out
 
@@ -41,7 +41,8 @@ Visitor ──▶ Route 53 ──▶ CloudFront ──▶ private S3 bucket
 | Thing | State | What this project does |
 |---|---|---|
 | `oliverburke.uk` | Registered at GoDaddy, which also hosts its DNS | Moves DNS to Route 53. The registration stays at GoDaddy |
-| `cooklog.oliverburke.uk` | Delegated by NS records in GoDaddy to a Route 53 zone in another AWS account | Copies those NS records to the new zone. The Cooklog zone and account don't change |
+| `cooklog.oliverburke.uk` | Delegated by NS records in GoDaddy to its own Route 53 zone | Copies those NS records to the new zone. The Cooklog zone doesn't change |
+| AWS account | Runs Cooklog, and has GitHub's OIDC provider | Shares the account and reuses the provider. Cooklog's resources don't change |
 | Email on `oliverburke.uk` | At least one address is in use | Copies every mail record before the switch |
 | `oliver-personal-site` folder | An untouched Vite starter with no commits | Replaced by the new repo |
 
@@ -68,8 +69,8 @@ test/
   unit/                # Vitest: theme script, CloudFront function
   e2e/                 # Playwright: the built site
 infra/
-  bootstrap/           # state bucket, GitHub roles, budget. Applied by hand
-  site/                # DNS, certificate, bucket, CloudFront. Applied by CI
+  bootstrap/           # state bucket, DNS zone, GitHub roles, budget. Applied by hand
+  site/                # DNS records, certificate, bucket, CloudFront. Applied by CI
 .github/workflows/     # ci.yml, deploy.yml, infra.yml
 ```
 
@@ -106,13 +107,13 @@ One npm package at the root. There is no need for workspaces or Docker: `npm run
 
 ### AWS account
 
-The site gets its own AWS account, separate from the one that runs Cooklog.
+The site shares the AWS account that runs Cooklog. [Decision 0001](decisions/0001-share-the-cooklog-aws-account.md) explains why. Nothing separates the two projects by default, so this one keeps to itself:
 
-- **Isolation.** Nothing here can affect Cooklog, or the reverse. The CI roles can be simple, because there is nothing else in the account to protect.
-- **No name clashes.** GitHub's OIDC provider can exist only once per account, and Cooklog's account already has it.
-- **Cost of doing it.** One manual setup (root user MFA, an admin user, billing) and a second bill.
-
-The two accounts share nothing. DNS delegation is the only link, and it is plain public records.
+- **Admin user.** A separate `personal-site-admin` IAM user applies the bootstrap. This separates credentials and the audit trail, not access: an admin can still change anything in the account.
+- **GitHub roles.** They are limited to this site's resources, and denied access to Cooklog's certificates and CloudFront resources. See [GitHub roles](#github-roles).
+- **Names.** Roles, the budget and CloudFront resources start with `personal-site`, and buckets with `oliverburke-uk`.
+- **Tags.** Everything that can be tagged has `Project = personal-site`, which the budget uses to count only this site's costs.
+- **OIDC provider.** An account can have only one for GitHub. It belongs to Cooklog's Terraform, and this project only looks it up. Removing it there would stop deploys here.
 
 ### DNS
 
@@ -141,7 +142,7 @@ From then on, a DNS change for any purpose is a pull request to `infra/site/dns.
 
 ### Cost
 
-Expect about $0.50 a month for the Route 53 zone. At this scale S3 costs pennies, and CloudFront should stay within its free allowance. A budget alert emails if the month is heading past $4.
+Expect about $0.50 a month for the Route 53 zone. At this scale S3 costs pennies, and CloudFront should stay within its free allowance, which it shares with Cooklog. A budget alert emails if this site's costs for the month are heading past $4.
 
 ## Infrastructure as code
 
@@ -149,10 +150,10 @@ Two small Terraform stacks, with no modules, because nothing is reused.
 
 | Stack | Contains | Applied by |
 |---|---|---|
-| `infra/bootstrap` | State bucket, GitHub OIDC provider, three IAM roles, budget | You, locally, rarely |
-| `infra/site` | DNS zone and records, certificate, bucket, CloudFront | CI, on merge to `main` |
+| `infra/bootstrap` | State bucket, DNS zone, three IAM roles, budget | You, locally, rarely |
+| `infra/site` | DNS records, certificate, bucket, CloudFront | CI, on merge to `main` |
 
-The split is a security boundary. CI can change the site but has no IAM permissions, so a compromised workflow can't give itself more access.
+The split is a security boundary. CI can change the site but has no IAM permissions, so a compromised workflow can't give itself more access. The DNS zone is in the bootstrap for the same reason: its ID is then known when the roles are created, so CI can be limited to that one zone and can't delete it.
 
 State for both stacks lives in the private S3 bucket. **State is never committed**, and neither is `terraform.tfvars`.
 
@@ -162,11 +163,13 @@ Workflows get short-lived AWS credentials through OIDC. Each role trusts exactly
 
 | Role | Trusted job | Can do |
 |---|---|---|
-| `infra-plan` | Pull requests | Read the account |
-| `infra-apply` | Jobs in the `prod-infra` environment | Change DNS, certificates, CloudFront and the site bucket |
-| `site-deploy` | Jobs in the `prod-site` environment | Write to the site bucket and invalidate CloudFront |
+| `personal-site-infra-plan` | Pull requests | Read this site's DNS zone, bucket settings and Terraform state, and all certificate and CloudFront settings |
+| `personal-site-infra-apply` | Jobs in the `prod-infra` environment | Change this site's DNS records and bucket, and any certificate or CloudFront resource except Cooklog's |
+| `personal-site-deploy` | Jobs in the `prod-site` environment | Write to the site bucket and invalidate any CloudFront distribution except Cooklog's |
 
 Both environments allow only the `main` branch, so a pull request can't use the two roles that change things.
+
+**Keep the Cooklog list up to date.** Certificates and CloudFront resources get their IDs when they are created, so the roles can't be limited to this site's in advance. Instead, `cooklog_arns` in `terraform.tfvars` lists Cooklog's, and the two roles that change things are denied all access to them. When Cooklog gains a certificate or CloudFront resource, add it and apply the bootstrap again.
 
 **Use the new subject format.** GitHub repos created after 15 July 2026 identify themselves to AWS [with numeric IDs](https://github.blog/changelog/2026-04-23-immutable-subject-claims-for-github-actions-oidc-tokens/), as `repo:<owner>@<owner-id>/<repo>@<repo-id>:...`. Most examples online show the older form without IDs, which would be refused. The subject includes the repo name, so settle the name before the bootstrap.
 
@@ -218,10 +221,10 @@ New pages are covered automatically, because the list comes from the sitemap. Th
 
 ## Launch plan
 
-### 1. Account, repo and bootstrap
+### 1. Admin user, repo and bootstrap
 
-1. Create the AWS account. Turn on MFA for the root user, create an admin user, and set up a local `personal-site-admin` CLI profile.
-2. Create the public GitHub repo with its protection rules, and add the [starting files](#appendix-starting-files) and a minimal page. Hold back two parts until step 3: `deploy.yml`, which has nowhere to deploy yet, and all of `infra/site` except `main.tf` and the zone and copied records in `dns.tf`. Merging the certificate before DNS moves would leave the apply waiting for a validation that can't happen.
+1. Create a `personal-site-admin` IAM user in the existing AWS account, and a local CLI profile with the same name.
+2. Create the public GitHub repo with its protection rules, and add the [starting files](#appendix-starting-files) and a minimal page. Hold back two parts until step 3: `deploy.yml`, which has nowhere to deploy yet, and all of `infra/site` except `main.tf` and the zone lookup and copied records in `dns.tf`. Merging the certificate before DNS moves would leave the apply waiting for a validation that can't happen.
 3. Get the repo's OIDC subject and put it in `infra/bootstrap/terraform.tfvars`, along with `alert_email`:
 
    ```bash
@@ -229,8 +232,30 @@ New pages are covered automatically, because the list comes from the sitemap. Th
      --jq '"github_subject = \"repo:\(.owner.login)@\(.owner.id)/\(.name)@\(.id)\""'
    ```
 
-4. Apply `infra/bootstrap` locally. Then uncomment its `backend` block and run `terraform init -migrate-state`.
-5. Create the `prod-infra` and `prod-site` environments, limited to `main`. Add the secrets: `PLAN_ROLE_ARN` on the repo, `APPLY_ROLE_ARN` on `prod-infra` and `DEPLOY_ROLE_ARN` on `prod-site`.
+4. List Cooklog's certificates and CloudFront resources, and add their ARNs to `terraform.tfvars` as `cooklog_arns`. Nothing for this site exists yet, so everything these print is Cooklog's:
+
+   ```bash
+   export AWS_PROFILE=personal-site-admin
+   account=$(aws sts get-caller-identity --query Account --output text)
+   for region in us-east-1 eu-west-2; do
+     aws acm list-certificates --region "$region" --output text \
+       --query 'CertificateSummaryList[].[CertificateArn]'
+   done
+   aws cloudfront list-distributions --output text \
+     --query 'DistributionList.Items[].[ARN]'
+   aws cloudfront list-functions --output text \
+     --query 'FunctionList.Items[].[FunctionMetadata.FunctionARN]'
+   aws cloudfront list-origin-access-controls --output text \
+     --query 'OriginAccessControlList.Items[].[Id]' |
+     sed "s|^|arn:aws:cloudfront::$account:origin-access-control/|"
+   aws cloudfront list-response-headers-policies --type custom --output text \
+     --query 'ResponseHeadersPolicyList.Items[].[ResponseHeadersPolicy.Id]' |
+     sed "s|^|arn:aws:cloudfront::$account:response-headers-policy/|"
+   ```
+
+5. Apply `infra/bootstrap` locally. Check that the plan only adds resources. Then uncomment its `backend` block and run `terraform init -migrate-state`.
+6. In the Billing console, activate `Project` as a cost allocation tag. It can take a day to appear, and the budget counts nothing until it is active.
+7. Create the `prod-infra` and `prod-site` environments, limited to `main`. Add the secrets: `PLAN_ROLE_ARN` on the repo, `APPLY_ROLE_ARN` on `prod-infra` and `DEPLOY_ROLE_ARN` on `prod-site`.
 
 **Done when** a pull request that touches `infra/site` gets as far as printing a plan. If AWS refuses the role, compare the subject in CloudTrail's `AssumeRoleWithWebIdentity` event with the one in the role.
 
@@ -242,7 +267,7 @@ Nothing visible should change in this step.
 2. **Check for GoDaddy features that depend on its DNS**, such as domain or email forwarding. These need a replacement first.
 3. **If DNSSEC is on, turn it off** and wait for the DS record to expire. Leaving it on takes the domain offline after the switch.
 4. **Lower the TTLs at GoDaddy**, then wait for the old ones to run out. AWS suggests two days for NS records.
-5. **Create the zone and copied records.** Fill in `existing_records` in `dns.tf` and merge it. CI creates the zone, but nothing uses it yet.
+5. **Create the copied records.** Fill in `existing_records` in `dns.tf` and merge it. CI adds them to the zone from the bootstrap, but nothing uses it yet.
 6. **Compare old and new.** For each record, ask both sets of name servers and check the answers match:
 
    ```bash
@@ -250,7 +275,7 @@ Nothing visible should change in this step.
    dig +short MX oliverburke.uk @<route-53-name-server>
    ```
 
-7. **Switch the name servers** at GoDaddy to the four from `terraform output name_servers`.
+7. **Switch the name servers** at GoDaddy to the four from `terraform output name_servers` in `infra/bootstrap`.
 
 **Done when** email sends and receives, and `cooklog.oliverburke.uk` still loads. **To undo it**, put GoDaddy's name servers back. Leave the GoDaddy records in place for a week in case.
 
@@ -260,8 +285,6 @@ Nothing visible should change in this step.
 2. Merge the rest of `infra/site`. CI creates the certificate, bucket and distribution.
 3. Set `DISTRIBUTION_ID` as a variable on `prod-site`, from `terraform output distribution_id`.
 4. Merge `deploy.yml`, which runs the first deploy.
-
-New AWS accounts are sometimes refused with "Your account must be verified before you can add new CloudFront resources". The fix is a support case, which [can take days](https://repost.aws/questions/QU4SLR54nPRo2J-QW_XxnCpQ/cloudfront-account-must-be-verified-account-billing-case-unassigned-for-close-to-48-hours), so do this step well before you want to launch.
 
 **Done when** these all give the expected answer:
 
@@ -287,12 +310,11 @@ This can happen alongside steps 1 to 3. Hold back `cv.md` and any real content u
 | Contact | Links to LinkedIn and GitHub, plus Oliver's personal email address. Including the email is settled, accepting that it will be scraped |
 | Visual design: fonts, palette, social image | Decide before building pages. The appendix uses placeholders |
 | Repo name | Decide first, since the AWS roles depend on it |
-| AWS account: standalone, or linked through AWS Organizations | Standalone. Joining the accounts would make one of them the organisation's management account, where AWS [advises against running workloads](https://docs.aws.amazon.com/organizations/latest/userguide/orgs_best-practices_mgmt-acct.html) |
 | Licence | MIT for the code, with the written content and images excluded |
 
 ## Appendix: starting files
 
-The files that took some working out. They come from a working skeleton with placeholder content: it built and passed every check here, the workflows passed `actionlint`, and both Terraform stacks validated. **Nothing has been applied to AWS yet.**
+The files that took some working out. They come from a working skeleton with placeholder content: it built and passed every check here, the workflows passed `actionlint`, and both Terraform stacks validated. The Terraform has since changed to share Cooklog's AWS account, and both stacks validate again. **Nothing has been applied to AWS yet**, so the role permissions in particular are untested.
 
 Left out because they are routine:
 
@@ -801,9 +823,13 @@ terraform {
 provider "aws" {
   region  = "eu-west-2"
   profile = "personal-site-admin"
+
+  default_tags {
+    tags = { Project = "personal-site" }
+  }
 }
 
-# Both set in terraform.tfvars, which is not committed.
+# All set in terraform.tfvars, which is not committed.
 variable "github_subject" {
   description = "Start of the repo's OIDC subject: repo:<owner>@<owner-id>/<repo>@<repo-id>"
   type        = string
@@ -814,6 +840,16 @@ variable "alert_email" {
   type        = string
 }
 
+variable "cooklog_arns" {
+  description = "Cooklog's certificates and CloudFront resources, which CI must not touch"
+  type        = list(string)
+
+  validation {
+    condition     = length(var.cooklog_arns) > 0
+    error_message = "List Cooklog's ARNs, or CI could change them."
+  }
+}
+
 data "aws_caller_identity" "current" {}
 
 locals {
@@ -821,9 +857,9 @@ locals {
 
   # Role name => the only OIDC subject that may assume it.
   roles = {
-    infra-plan  = "${var.github_subject}:pull_request"
-    infra-apply = "${var.github_subject}:environment:prod-infra"
-    site-deploy = "${var.github_subject}:environment:prod-site"
+    personal-site-infra-plan  = "${var.github_subject}:pull_request"
+    personal-site-infra-apply = "${var.github_subject}:environment:prod-infra"
+    personal-site-deploy      = "${var.github_subject}:environment:prod-site"
   }
 }
 
@@ -852,11 +888,27 @@ resource "aws_s3_bucket_public_access_block" "tf_state" {
   restrict_public_buckets = true
 }
 
+# --- DNS zone ----------------------------------------------------------------
+
+# Here rather than in infra/site, so the roles below can be limited to it.
+resource "aws_route53_zone" "main" {
+  name = "oliverburke.uk"
+
+  # Recreating the zone changes its name servers and takes the domain down.
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+output "name_servers" {
+  value = aws_route53_zone.main.name_servers
+}
+
 # --- GitHub Actions roles ----------------------------------------------------
 
-resource "aws_iam_openid_connect_provider" "github" {
-  url            = "https://token.actions.githubusercontent.com"
-  client_id_list = ["sts.amazonaws.com"]
+# One per account, and Cooklog's Terraform owns it.
+data "aws_iam_openid_connect_provider" "github" {
+  url = "https://token.actions.githubusercontent.com"
 }
 
 data "aws_iam_policy_document" "assume" {
@@ -866,7 +918,7 @@ data "aws_iam_policy_document" "assume" {
     actions = ["sts:AssumeRoleWithWebIdentity"]
     principals {
       type        = "Federated"
-      identifiers = [aws_iam_openid_connect_provider.github.arn]
+      identifiers = [data.aws_iam_openid_connect_provider.github.arn]
     }
     condition {
       test     = "StringEquals"
@@ -888,20 +940,22 @@ resource "aws_iam_role" "github" {
   assume_role_policy = data.aws_iam_policy_document.assume[each.key].json
 }
 
-# Plan runs with -lock=false, so read access is all it needs.
-resource "aws_iam_role_policy_attachment" "plan" {
-  role       = aws_iam_role.github["infra-plan"].name
-  policy_arn = "arn:aws:iam::aws:policy/ReadOnlyAccess"
-}
-
-# No IAM permissions: roles change only in this stack, which is applied locally.
-data "aws_iam_policy_document" "apply" {
+# Reads that both infra roles need.
+data "aws_iam_policy_document" "read" {
   statement {
-    actions   = ["acm:*", "cloudfront:*", "route53:*"]
+    actions = [
+      "acm:Describe*", "acm:Get*", "acm:List*",
+      "cloudfront:Describe*", "cloudfront:Get*", "cloudfront:List*",
+      "route53:GetChange", "route53:ListHostedZones", "route53:ListHostedZonesByName",
+    ]
     resources = ["*"]
   }
   statement {
-    actions   = ["s3:*"]
+    actions   = ["route53:GetHostedZone", "route53:List*"]
+    resources = [aws_route53_zone.main.arn]
+  }
+  statement {
+    actions   = ["s3:Get*", "s3:List*"]
     resources = [local.site_bucket_arn]
   }
   statement {
@@ -909,17 +963,59 @@ data "aws_iam_policy_document" "apply" {
     resources = [aws_s3_bucket.tf_state.arn]
   }
   statement {
-    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.tf_state.arn}/site/*"]
+  }
+}
+
+# A deny always wins, so this holds whatever else a role is allowed.
+data "aws_iam_policy_document" "protect_cooklog" {
+  statement {
+    effect    = "Deny"
+    actions   = ["*"]
+    resources = var.cooklog_arns
+  }
+}
+
+# Plan runs with -lock=false, so read access is all it needs.
+resource "aws_iam_role_policy" "plan" {
+  role   = aws_iam_role.github["personal-site-infra-plan"].id
+  policy = data.aws_iam_policy_document.read.json
+}
+
+# No IAM permissions: roles change only in this stack, which is applied locally.
+data "aws_iam_policy_document" "apply" {
+  source_policy_documents = [
+    data.aws_iam_policy_document.read.json,
+    data.aws_iam_policy_document.protect_cooklog.json,
+  ]
+
+  statement {
+    actions   = ["acm:*", "cloudfront:*"]
+    resources = ["*"]
+  }
+  statement {
+    actions   = ["route53:ChangeResourceRecordSets"]
+    resources = [aws_route53_zone.main.arn]
+  }
+  statement {
+    actions   = ["s3:*"]
+    resources = [local.site_bucket_arn]
+  }
+  statement {
+    actions   = ["s3:PutObject", "s3:DeleteObject"]
     resources = ["${aws_s3_bucket.tf_state.arn}/site/*"]
   }
 }
 
 resource "aws_iam_role_policy" "apply" {
-  role   = aws_iam_role.github["infra-apply"].id
+  role   = aws_iam_role.github["personal-site-infra-apply"].id
   policy = data.aws_iam_policy_document.apply.json
 }
 
 data "aws_iam_policy_document" "deploy" {
+  source_policy_documents = [data.aws_iam_policy_document.protect_cooklog.json]
+
   statement {
     actions   = ["s3:ListBucket"]
     resources = [local.site_bucket_arn]
@@ -935,7 +1031,7 @@ data "aws_iam_policy_document" "deploy" {
 }
 
 resource "aws_iam_role_policy" "deploy" {
-  role   = aws_iam_role.github["site-deploy"].id
+  role   = aws_iam_role.github["personal-site-deploy"].id
   policy = data.aws_iam_policy_document.deploy.json
 }
 
@@ -946,11 +1042,17 @@ output "role_arns" {
 # --- Cost alert --------------------------------------------------------------
 
 resource "aws_budgets_budget" "monthly" {
-  name         = "monthly"
+  name         = "personal-site-monthly"
   budget_type  = "COST"
   limit_amount = "5"
   limit_unit   = "USD"
   time_unit    = "MONTHLY"
+
+  # Counts nothing until Project is activated as a cost allocation tag.
+  cost_filter {
+    name   = "TagKeyValue"
+    values = ["user:Project$personal-site"]
+  }
 
   notification {
     comparison_operator        = "GREATER_THAN"
@@ -984,12 +1086,20 @@ terraform {
 
 provider "aws" {
   region = "eu-west-2"
+
+  default_tags {
+    tags = { Project = "personal-site" }
+  }
 }
 
 # CloudFront only accepts certificates from us-east-1.
 provider "aws" {
   alias  = "us_east_1"
   region = "us-east-1"
+
+  default_tags {
+    tags = { Project = "personal-site" }
+  }
 }
 
 locals {
@@ -1001,23 +1111,15 @@ locals {
 `infra/site/dns.tf`
 
 ```hcl
-resource "aws_route53_zone" "main" {
+# Created in infra/bootstrap.
+data "aws_route53_zone" "main" {
   name = local.domain
-
-  # Recreating the zone changes its name servers and takes the domain down.
-  lifecycle {
-    prevent_destroy = true
-  }
-}
-
-output "name_servers" {
-  value = aws_route53_zone.main.name_servers
 }
 
 # Records that are nothing to do with this site, copied from GoDaddy.
 locals {
   existing_records = {
-    # Delegates cooklog.oliverburke.uk to its own zone in another AWS account.
+    # Delegates cooklog.oliverburke.uk to Cooklog's own zone.
     cooklog = {
       name = "cooklog", type = "NS", ttl = 3600
       records = [
@@ -1031,7 +1133,7 @@ locals {
 resource "aws_route53_record" "existing" {
   for_each = local.existing_records
 
-  zone_id = aws_route53_zone.main.zone_id
+  zone_id = data.aws_route53_zone.main.zone_id
   name    = trimprefix("${each.value.name}.${local.domain}", ".")
   type    = each.value.type
   ttl     = each.value.ttl
@@ -1056,7 +1158,7 @@ resource "aws_route53_record" "validation" {
     option.domain_name => option
   }
 
-  zone_id = aws_route53_zone.main.zone_id
+  zone_id = data.aws_route53_zone.main.zone_id
   name    = each.value.resource_record_name
   type    = each.value.resource_record_type
   ttl     = 60
@@ -1076,7 +1178,7 @@ resource "aws_route53_record" "site" {
     "${pair[0]} ${pair[1]}" => { name = pair[0], type = pair[1] }
   }
 
-  zone_id = aws_route53_zone.main.zone_id
+  zone_id = data.aws_route53_zone.main.zone_id
   name    = each.value.name
   type    = each.value.type
 

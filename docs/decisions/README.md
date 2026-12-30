@@ -16,4 +16,4 @@ This repo is public, so leave out AWS account IDs, phone numbers, home addresses
 
 ## Log
 
-None yet.
+- [0001: Share the Cooklog AWS account](0001-share-the-cooklog-aws-account.md) (accepted)
