@@ -312,10 +312,12 @@ Nothing visible should change in this step.
 
 ### 3. Hosting
 
-1. If the copied records include an old A or CNAME record for the bare domain or `www`, remove them first. They clash with the new ones.
-2. Merge the rest of `infra/site`. CI creates the certificate, bucket and distribution.
-3. Set `DISTRIBUTION_ID` as a variable on `prod-site`, from `terraform output distribution_id`.
-4. Merge `deploy.yml`, which runs the first deploy.
+The old site stays up until the last step.
+
+1. Merge the certificate, bucket and distribution. CI creates them, but the domain still points at the old site.
+2. Set `DISTRIBUTION_ID` as a variable on `prod-site`, from `terraform output distribution_id` in `infra/site`.
+3. Merge `deploy.yml`, which runs the first deploy. Check the site at the distribution's own `cloudfront.net` address.
+4. Once the real content is in, merge the [DNS change](#terraform) that points the domain at the new site.
 
 **Done when** these all give the expected answer:
 
@@ -349,52 +351,17 @@ The site needs Node 24.16 or later. TypeScript stays on 6.0 until `astro check` 
 
 ### Terraform
 
-`infra/bootstrap` is now in the repo, with the parts of `infra/site` that move DNS. The certificate and hosting wait for step 3 of the launch plan.
+Both stacks are now in the repo. Only the switch to the new site is left.
 
-Add to `infra/site/dns.tf`, and remove its two temporary records:
+To go live, remove the two temporary records from `infra/site/dns.tf` and add:
 
 ```hcl
-resource "aws_acm_certificate" "site" {
-  provider = aws.us_east_1
-
-  domain_name               = local.domain
-  subject_alternative_names = ["www.${local.domain}"]
-  validation_method         = "DNS"
-
-  lifecycle {
-    create_before_destroy = true
-  }
-}
-
-resource "aws_route53_record" "validation" {
-  for_each = {
-    for option in aws_acm_certificate.site.domain_validation_options :
-    option.domain_name => option
-  }
-
-  zone_id = data.aws_route53_zone.main.zone_id
-  name    = each.value.resource_record_name
-  type    = each.value.resource_record_type
-  ttl     = 60
-  records = [each.value.resource_record_value]
-}
-
-resource "aws_acm_certificate_validation" "site" {
-  provider = aws.us_east_1
-
-  certificate_arn         = aws_acm_certificate.site.arn
-  validation_record_fqdns = [for record in aws_route53_record.validation : record.fqdn]
-}
-
 resource "aws_route53_record" "site" {
-  for_each = {
-    for pair in setproduct(local.aliases, ["A", "AAAA"]) :
-    "${pair[0]} ${pair[1]}" => { name = pair[0], type = pair[1] }
-  }
+  for_each = toset(local.aliases)
 
   zone_id = data.aws_route53_zone.main.zone_id
-  name    = each.value.name
-  type    = each.value.type
+  name    = each.value
+  type    = "A"
 
   alias {
     name                   = aws_cloudfront_distribution.site.domain_name
@@ -402,152 +369,34 @@ resource "aws_route53_record" "site" {
     evaluate_target_health = false
   }
 }
-```
 
-`infra/site/cdn.tf`
+resource "aws_route53_record" "site_ipv6" {
+  for_each = toset(local.aliases)
 
-```hcl
-resource "aws_s3_bucket" "site" {
-  bucket = "oliverburke-uk-site"
-}
+  zone_id = data.aws_route53_zone.main.zone_id
+  name    = each.value
+  type    = "AAAA"
 
-resource "aws_s3_bucket_public_access_block" "site" {
-  bucket                  = aws_s3_bucket.site.id
-  block_public_acls       = true
-  block_public_policy     = true
-  ignore_public_acls      = true
-  restrict_public_buckets = true
-}
-
-resource "aws_s3_bucket_versioning" "site" {
-  bucket = aws_s3_bucket.site.id
-  versioning_configuration {
-    status = "Enabled"
-  }
-}
-
-# Only this distribution can read the bucket.
-data "aws_iam_policy_document" "bucket" {
-  statement {
-    actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.site.arn}/*"]
-    principals {
-      type        = "Service"
-      identifiers = ["cloudfront.amazonaws.com"]
-    }
-    condition {
-      test     = "StringEquals"
-      variable = "AWS:SourceArn"
-      values   = [aws_cloudfront_distribution.site.arn]
-    }
-  }
-}
-
-resource "aws_s3_bucket_policy" "site" {
-  bucket = aws_s3_bucket.site.id
-  policy = data.aws_iam_policy_document.bucket.json
-}
-
-resource "aws_cloudfront_origin_access_control" "site" {
-  name                              = "personal-site"
-  origin_access_control_origin_type = "s3"
-  signing_behavior                  = "always"
-  signing_protocol                  = "sigv4"
-}
-
-resource "aws_cloudfront_function" "rewrite" {
-  name    = "personal-site-rewrite"
-  runtime = "cloudfront-js-2.0"
-  code    = file("${path.module}/rewrite.js")
-}
-
-resource "aws_cloudfront_response_headers_policy" "security" {
-  name = "personal-site-security"
-
-  security_headers_config {
-    strict_transport_security {
-      access_control_max_age_sec = 63072000 # two years
-      # This is the apex, so true would cover every subdomain. See "Security".
-      include_subdomains = false
-      override           = true
-    }
-    content_security_policy {
-      content_security_policy = trimspace(file("${path.module}/csp.txt"))
-      override                = true
-    }
-    content_type_options {
-      override = true
-    }
-    frame_options {
-      frame_option = "DENY"
-      override     = true
-    }
-    referrer_policy {
-      referrer_policy = "strict-origin-when-cross-origin"
-      override        = true
-    }
-  }
-}
-
-data "aws_cloudfront_cache_policy" "optimized" {
-  name = "Managed-CachingOptimized"
-}
-
-resource "aws_cloudfront_distribution" "site" {
-  enabled             = true
-  is_ipv6_enabled     = true
-  http_version        = "http2and3"
-  default_root_object = "index.html"
-  aliases             = local.aliases
-  price_class         = "PriceClass_100"
-
-  origin {
-    domain_name              = aws_s3_bucket.site.bucket_regional_domain_name
-    origin_id                = "s3"
-    origin_access_control_id = aws_cloudfront_origin_access_control.site.id
+  alias {
+    name                   = aws_cloudfront_distribution.site.domain_name
+    zone_id                = aws_cloudfront_distribution.site.hosted_zone_id
+    evaluate_target_health = false
   }
 
-  default_cache_behavior {
-    target_origin_id           = "s3"
-    viewer_protocol_policy     = "redirect-to-https"
-    allowed_methods            = ["GET", "HEAD"]
-    cached_methods             = ["GET", "HEAD"]
-    compress                   = true
-    cache_policy_id            = data.aws_cloudfront_cache_policy.optimized.id
-    response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
-
-    function_association {
-      event_type   = "viewer-request"
-      function_arn = aws_cloudfront_function.rewrite.arn
-    }
-  }
-
-  # Without s3:ListBucket, S3 answers a missing key with 403, so map both.
-  dynamic "custom_error_response" {
-    for_each = [403, 404]
-    content {
-      error_code            = custom_error_response.value
-      response_code         = 404
-      response_page_path    = "/404.html"
-      error_caching_min_ttl = 0
-    }
-  }
-
-  restrictions {
-    geo_restriction {
-      restriction_type = "none"
-    }
-  }
-
-  viewer_certificate {
-    acm_certificate_arn      = aws_acm_certificate_validation.site.certificate_arn
-    ssl_support_method       = "sni-only"
-    minimum_protocol_version = "TLSv1.2_2021"
-  }
+  # www can't have this record until its old CNAME has gone.
+  depends_on = [aws_route53_record.site]
 }
 
-output "distribution_id" {
-  value = aws_cloudfront_distribution.site.id
+# Turns the two old records into new ones in place, so the domain always has an
+# address. Delete these blocks once applied.
+moved {
+  from = aws_route53_record.existing["old_apex"]
+  to   = aws_route53_record.site["oliverburke.uk"]
+}
+
+moved {
+  from = aws_route53_record.existing["old_www"]
+  to   = aws_route53_record.site["www.oliverburke.uk"]
 }
 ```
 

@@ -30,7 +30,7 @@ locals {
       records = ["forward-email=oliverwburke@gmail.com"]
     }
 
-    # Temporary: the old site. Remove both when this site goes live.
+    # Temporary: the old site, until this one goes live.
     old_apex = { # GoDaddy's servers, which redirect to www
       name    = "", type = "A", ttl = 300
       records = ["3.33.152.147", "15.197.142.173"]
@@ -50,4 +50,36 @@ resource "aws_route53_record" "existing" {
   type    = each.value.type
   ttl     = each.value.ttl
   records = each.value.records
+}
+
+resource "aws_acm_certificate" "site" {
+  provider = aws.us_east_1
+
+  domain_name               = local.domain
+  subject_alternative_names = ["www.${local.domain}"]
+  validation_method         = "DNS"
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "aws_route53_record" "validation" {
+  for_each = {
+    for option in aws_acm_certificate.site.domain_validation_options :
+    option.domain_name => option
+  }
+
+  zone_id = data.aws_route53_zone.main.zone_id
+  name    = each.value.resource_record_name
+  type    = each.value.resource_record_type
+  ttl     = 60
+  records = [each.value.resource_record_value]
+}
+
+resource "aws_acm_certificate_validation" "site" {
+  provider = aws.us_east_1
+
+  certificate_arn         = aws_acm_certificate.site.arn
+  validation_record_fqdns = [for record in aws_route53_record.validation : record.fqdn]
 }
