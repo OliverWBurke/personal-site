@@ -22,8 +22,8 @@ test/
   unit/                # Vitest
   e2e/                 # Playwright, against the built site
 infra/
-  bootstrap/           # state bucket, GitHub roles, budget. Applied by hand
-  site/                # DNS, certificate, bucket, CloudFront. Applied by CI
+  bootstrap/           # state bucket, DNS zone, GitHub roles, budget. Applied by hand
+  site/                # DNS records, certificate, bucket, CloudFront. Applied by CI
 .github/workflows/     # CI, deploy and infrastructure workflows
 ```
 
